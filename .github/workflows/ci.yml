@@ -101,4 +101,8 @@ jobs:
         run: npm run build
 
       - run: npm ci
+
+      - name: Audit frontend npm dependencies
+        run: npm audit --include=dev --audit-level=info
+
       - run: npm run build

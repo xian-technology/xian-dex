@@ -102,11 +102,17 @@ jobs:
           npm ci
           npm run build
 
+      - name: Install SnakX frontend dependencies
+        working-directory: xian-dex/web
+        run: npm ci
+
+      - name: Audit frontend npm dependencies
+        working-directory: xian-dex/web
+        run: npm audit --include=dev --audit-level=info
+
       - name: Build SnakX frontend
         working-directory: xian-dex/web
-        run: |
-          npm ci
-          npm run build
+        run: npm run build
 
       - name: Assemble release assets
         working-directory: xian-dex
