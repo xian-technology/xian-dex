@@ -82,7 +82,9 @@ jobs:
       - name: Validate contracts and interface
         working-directory: xian-dex
         run: |
-          uv sync --no-sources --group dev
+          uv lock --no-sources
+          uvx --from uv==0.13.10 uv audit --frozen
+          uv sync --frozen --group dev
           uv run --no-sources ruff check .
           uv run --no-sources python scripts/validate_contracts.py
           uv run --no-sources pytest -q

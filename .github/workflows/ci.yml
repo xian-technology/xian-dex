@@ -50,9 +50,13 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
 
+      - name: Audit locked Python dependencies
+        working-directory: xian-dex
+        run: uvx --from uv==0.13.10 uv audit --frozen
+
       - name: Sync dependencies
         working-directory: xian-dex
-        run: uv sync --group dev
+        run: uv sync --frozen --group dev
 
       - name: Ruff lint
         working-directory: xian-dex
