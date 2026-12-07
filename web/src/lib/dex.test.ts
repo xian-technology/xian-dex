@@ -208,6 +208,7 @@ describe("DEX transaction helpers", () => {
       expect(current?.amountOut).toBe("181.32217877");
       expect(old?.amountOut).toBe("90.66108938");
       await expect(quoteSwap("a", "b", "100", 30)).resolves.toEqual(current);
+      expect(getState.mock.calls.filter(([, key]) => key === "pairs_num")).toHaveLength(2);
     }
   );
 
@@ -216,6 +217,25 @@ describe("DEX transaction helpers", () => {
 
     await expect(quoteSwap("a", "b", "100", 30)).rejects.toThrow("offline");
     await expect(quoteSwap("a", "b", "100", 30)).resolves.toBeNull();
+  });
+
+  it("retries a transient failure reading an individual pair", async () => {
+    let failed = false;
+    getState.mockImplementation(async (_contract, key, args) => {
+      if (key === "pairs_num") return 1;
+      const field = args?.[1] ?? "";
+      if (field === "token0" && !failed) {
+        failed = true;
+        throw new Error("offline");
+      }
+      const values: Record<string, string | number> = {
+        token0: "a", token1: "b", reserve0: 1_000, reserve1: 1_000
+      };
+      return values[field] ?? null;
+    });
+
+    await expect(quoteSwap("a", "b", "100", 30)).resolves.toBeNull();
+    await expect(quoteSwap("a", "b", "100", 30)).resolves.toMatchObject({ path: [1] });
   });
 
   it("approves the router on the pair's bound LP token contract", async () => {

@@ -83,11 +83,15 @@ export async function getPair(id: number): Promise<PairInfo | null> {
 }
 
 export async function listAllPairs(): Promise<PairInfo[]> {
+  return (await readPairIndex()).pairs;
+}
+
+async function readPairIndex(): Promise<{ pairs: PairInfo[]; complete: boolean }> {
   const count = await getPairCount();
-  if (count <= 0) return [];
   const ids = Array.from({ length: count }, (_, i) => i + 1);
   const results = await Promise.all(ids.map((id) => getPair(id).catch(() => null)));
-  return results.filter((p): p is PairInfo => p != null);
+  const pairs = results.filter((p): p is PairInfo => p != null);
+  return { pairs, complete: pairs.length === ids.length };
 }
 
 // Each pair binds its own LP token contract (con_lp_token template). LP holder
@@ -174,19 +178,21 @@ export async function findDirectRoute(
 
 // ── Pair index (for multi-hop routing) ─────────────────────────
 
-let pairCache: { ts: number; epoch: number; pairs: Promise<PairInfo[]> } | null = null;
+let pairCache: { ts: number; epoch: number; index: ReturnType<typeof readPairIndex> } | null = null;
 const PAIR_CACHE_MS = 30_000;
 
 export async function getPairsCached(force = false): Promise<PairInfo[]> {
   const now = Date.now();
   const epoch = getRpcEpoch();
   if (!force && pairCache?.epoch === epoch && now - pairCache.ts < PAIR_CACHE_MS) {
-    return pairCache.pairs;
+    return (await pairCache.index).pairs;
   }
-  const request = { ts: now, epoch, pairs: listAllPairs() };
+  const request = { ts: now, epoch, index: readPairIndex() };
   pairCache = request;
   try {
-    return await request.pairs;
+    const { pairs, complete } = await request.index;
+    if (!complete && pairCache === request) pairCache = null;
+    return pairs;
   } catch (error) {
     if (pairCache === request) pairCache = null;
     throw error;
