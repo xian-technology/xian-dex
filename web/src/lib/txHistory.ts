@@ -1,3 +1,4 @@
+import { TxNotFoundError } from "@xian-tech/client";
 import { STORAGE_KEYS } from "./constants";
 import { txFailureMessage } from "./txFailure";
 import { getClient } from "./xian";
@@ -106,21 +107,24 @@ async function reconcileRecord(client: Client, record: TxRecord, now: number): P
     if (stale) updateTx(record.id, { status: "failed", message: "No tx hash recorded" });
     return;
   }
+  let message = "Transaction not found on chain";
   try {
     const receipt = await client.getTx(record.txHash);
     if (receipt.success) {
       updateTx(record.id, { status: "success" });
-    } else if (receipt.txHash) {
+      return;
+    }
+    if (receipt.txHash) {
       updateTx(record.id, {
         status: "failed",
         message: txFailureMessage(receipt.message || "Transaction failed")
       });
-    } else if (stale) {
-      updateTx(record.id, { status: "failed", message: "Transaction not found on chain" });
+      return;
     }
-  } catch {
-    if (stale) updateTx(record.id, { status: "failed", message: "Could not reach RPC to confirm" });
+  } catch (error) {
+    if (!(error instanceof TxNotFoundError)) message = "Could not reach RPC to confirm";
   }
+  if (stale) updateTx(record.id, { status: "failed", message });
 }
 
 /**

@@ -18,6 +18,25 @@ def test_interface_manifest_matches_bundle_and_contract_sources() -> None:
     validate_contracts.validate_interface_manifest()
 
 
+@pytest.mark.parametrize("manifest", ["bundle", "interface"])
+@pytest.mark.parametrize("version", [True, 1.0])
+def test_manifest_requires_integer_schema_version(
+    manifest, version, tmp_path, monkeypatch, capsys
+) -> None:
+    path_attribute = f"{manifest.upper()}_PATH"
+    original_path = getattr(validate_contracts, path_attribute)
+    payload = json.loads(original_path.read_text(encoding="utf-8"))
+    payload["schema_version"] = version
+    invalid_path = tmp_path / original_path.name
+    invalid_path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(validate_contracts, path_attribute, invalid_path)
+
+    validator = getattr(validate_contracts, f"validate_{manifest}_manifest")
+    with pytest.raises(SystemExit):
+        validator()
+    assert f"{original_path.name} schema_version must be 1" in capsys.readouterr().err
+
+
 def test_interface_manifest_rejects_export_drift(
     tmp_path, monkeypatch, capsys
 ) -> None:

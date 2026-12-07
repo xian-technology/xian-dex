@@ -4,6 +4,7 @@ const getTx = vi.hoisted(() => vi.fn());
 vi.mock("./xian", () => ({ getClient: () => ({ getTx }) }));
 
 import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
+import { TxNotFoundError } from "@xian-tech/client";
 import { addTx, listTxs, reconcilePendingTxs, track } from "./txHistory";
 
 const STALE_MS = 10 * 60 * 1000;
@@ -82,7 +83,7 @@ describe("reconcilePendingTxs", () => {
     const staleUnreachable = pending("ERR", STALE_MS + 1);
     getTx.mockImplementation(async (hash: string) => {
       if (hash === "ERR") throw new Error("offline");
-      return { success: false };
+      throw new TxNotFoundError(`tx (${hash}) not found`);
     });
 
     await reconcilePendingTxs();

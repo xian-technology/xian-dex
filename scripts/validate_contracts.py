@@ -178,15 +178,20 @@ def _require_non_empty_string(value: Any, context: str) -> None:
         fail(f"{context} must be a non-empty string")
 
 
-def validate_bundle_manifest() -> None:
-    if not BUNDLE_PATH.exists():
-        fail("contract-bundle.json not found")
+def _read_manifest(path: Path, schema: str) -> dict[str, Any]:
+    if not path.exists():
+        fail(f"{path.name} not found")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema") != schema:
+        fail(f"{path.name} has unsupported schema")
+    schema_version = payload.get("schema_version")
+    if type(schema_version) is not int or schema_version != 1:
+        fail(f"{path.name} schema_version must be 1")
+    return payload
 
-    payload = json.loads(BUNDLE_PATH.read_text(encoding="utf-8"))
-    if payload.get("schema") != "xian.contract_bundle.v1":
-        fail("contract-bundle.json has unsupported schema")
-    if payload.get("schema_version") != 1:
-        fail("contract-bundle.json schema_version must be 1")
+
+def validate_bundle_manifest() -> None:
+    payload = _read_manifest(BUNDLE_PATH, "xian.contract_bundle.v1")
 
     contracts = payload.get("contracts")
     if (
@@ -228,15 +233,7 @@ def validate_bundle_manifest() -> None:
 
 
 def validate_interface_manifest() -> None:
-    if not INTERFACE_PATH.exists():
-        fail("dex-interface.json not found")
-
-    payload = json.loads(INTERFACE_PATH.read_text(encoding="utf-8"))
-    if payload.get("schema") != "xian.dex_interface.v1":
-        fail("dex-interface.json has unsupported schema")
-    if payload.get("schema_version") != 1:
-        fail("dex-interface.json schema_version must be 1")
-
+    payload = _read_manifest(INTERFACE_PATH, "xian.dex_interface.v1")
     bundle = json.loads(BUNDLE_PATH.read_text(encoding="utf-8"))
     bundle_ref = payload.get("bundle")
     if not isinstance(bundle_ref, dict):
