@@ -44,7 +44,9 @@ describe("wallet bridge", () => {
   });
 
   it("sends calls with DEX wait defaults", async () => {
-    const request = vi.fn(async () => ({ txHash: "DEX123", accepted: true }));
+    const request = vi.fn(async () => ({
+      txHash: "DEX123", submitted: true, admission: "accepted", finalized: true, receipt: { success: true },
+    }));
     installWallet(request);
 
     await expect(

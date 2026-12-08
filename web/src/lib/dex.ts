@@ -11,8 +11,7 @@ import {
   type XianDatetime
 } from "@xian-tech/dex";
 import { getClient, getRpcEpoch } from "./xian";
-import { sendCall as walletSendCall, type CallIntent, type SendCallResult } from "./wallet";
-import { txFailureMessage } from "./txFailure";
+import { sendCall, type SendCallResult } from "./wallet";
 import {
   DEX_PAIRS,
   DEX_ROUTER,
@@ -23,15 +22,6 @@ import { fixed } from "@xian-tech/client";
 import { chainAmount } from "./amounts";
 import { getTokenInfo } from "./tokens";
 import { toNumber } from "./format";
-
-/** Send a call; one that executed and failed rejects with its receipt message. */
-async function sendCall(intent: CallIntent): Promise<SendCallResult> {
-  const result = await walletSendCall(intent);
-  if (result.receipt?.success === false) {
-    throw new Error(txFailureMessage(result.receipt.message || "Transaction failed"));
-  }
-  return result;
-}
 
 export interface PairInfo extends XianDexV2Pair {
   totalSupply: string;
@@ -230,7 +220,7 @@ export async function approveToken(
   token: string,
   spender: string,
   amount: string
-): Promise<unknown> {
+): Promise<SendCallResult> {
   return sendCall(planXianDexV2TokenApproval({ token, spender, amount }));
 }
 
@@ -254,7 +244,7 @@ export async function estimateChiFor(
   }
 }
 
-export async function swap(args: XianDexV2SwapPlanRequest): Promise<unknown> {
+export async function swap(args: XianDexV2SwapPlanRequest): Promise<SendCallResult> {
   return sendCall(planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER }).call);
 }
 
@@ -269,7 +259,7 @@ export interface AddLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function addLiquidity(args: AddLiquidityArgs): Promise<unknown> {
+export async function addLiquidity(args: AddLiquidityArgs): Promise<SendCallResult> {
   return sendCall({
     contract: DEX_ROUTER,
     function: "addLiquidity",
@@ -296,7 +286,7 @@ export interface RemoveLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function removeLiquidity(args: RemoveLiquidityArgs): Promise<unknown> {
+export async function removeLiquidity(args: RemoveLiquidityArgs): Promise<SendCallResult> {
   return sendCall({
     contract: DEX_ROUTER,
     function: "removeLiquidity",
@@ -316,7 +306,7 @@ export async function approveLp(
   pairId: number,
   spender: string,
   amount: string
-): Promise<unknown> {
+): Promise<SendCallResult> {
   const lpToken = await getLpTokenName(pairId);
   if (!lpToken) {
     throw new Error(`No LP token bound to pair ${pairId}`);

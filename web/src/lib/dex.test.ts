@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SendCallResult } from "./wallet";
 
-const sendCall = vi.hoisted(() => vi.fn(async () => ({ txHash: "DEX123" })));
+const sendCall = vi.hoisted(() => vi.fn<() => Promise<SendCallResult>>(async () => ({
+  submitted: true, admission: "accepted", finalized: true, txHash: "DEX123", receipt: { success: true },
+})));
 const getState = vi.hoisted(() => vi.fn(
   async (contract?: string, key?: string, args?: string[]) => {
     void contract;
@@ -31,6 +34,7 @@ import {
   swap
 } from "./dex";
 import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
+import { track } from "./txHistory";
 
 describe("DEX transaction helpers", () => {
   beforeEach(() => {
@@ -306,31 +310,41 @@ describe("executed but failed transactions", () => {
     to: "b".repeat(64),
     deadline: deadlineFromNow(15)
   };
+  const removeAndTrack = () => track(
+    { label: "Remove liquidity", contract: DEX_ROUTER, function: "removeLiquidity" },
+    () => removeLiquidity(request),
+  );
 
   it("reject with the receipt message instead of reporting success", async () => {
     sendCall.mockResolvedValueOnce({
       txHash: "DEX123",
+      submitted: true,
+      admission: "unknown",
       finalized: true,
       receipt: { success: false, message: "AssertionError('Insufficient liquidity')" }
-    } as never);
-    await expect(removeLiquidity(request)).rejects.toThrow("AssertionError('Insufficient liquidity')");
+    });
+    await expect(removeAndTrack()).rejects.toThrow("AssertionError('Insufficient liquidity')");
   });
 
   it("fall back to a generic message when the receipt has none", async () => {
     sendCall.mockResolvedValueOnce({
       txHash: "DEX123",
+      submitted: true,
+      admission: "unknown",
       finalized: true,
       receipt: { success: false, message: "" }
-    } as never);
-    await expect(removeLiquidity(request)).rejects.toThrow("Transaction failed");
+    });
+    await expect(removeAndTrack()).rejects.toThrow("Transaction failed");
   });
 
   it("explain an out-of-chi failure as a changed state", async () => {
     sendCall.mockResolvedValueOnce({
       txHash: "DEX123",
+      submitted: true,
+      admission: "unknown",
       finalized: true,
       receipt: { success: false, message: "'Out of chi.'" }
-    } as never);
-    await expect(removeLiquidity(request)).rejects.toThrow(OUT_OF_CHI_MESSAGE);
+    });
+    await expect(removeAndTrack()).rejects.toThrow(OUT_OF_CHI_MESSAGE);
   });
 });

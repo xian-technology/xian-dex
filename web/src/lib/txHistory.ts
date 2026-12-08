@@ -1,6 +1,8 @@
 import { TxNotFoundError } from "@xian-tech/client";
+import { sendCallFailureMessage } from "@xian-tech/web-kit";
 import { STORAGE_KEYS } from "./constants";
 import { txFailureMessage } from "./txFailure";
+import type { SendCallResult } from "./wallet";
 import { getClient } from "./xian";
 
 const RECONCILE_STALE_MS = 10 * 60 * 1000;
@@ -78,13 +80,6 @@ export function clearTxs(): void {
   write([]);
 }
 
-export interface SendResultLike {
-  txHash?: string;
-  accepted?: boolean | null;
-  finalized?: boolean;
-  message?: string;
-}
-
 /**
  * Reconcile any records left in "pending" state (e.g. user closed the tab
  * while a tx was in-flight). For each, look up the tx by hash; if it's old
@@ -127,30 +122,25 @@ async function reconcileRecord(client: Client, record: TxRecord, now: number): P
   if (stale) updateTx(record.id, { status: "failed", message });
 }
 
-/**
- * Wrap a sendCall-like promise: append a tx record while pending, then
- * patch it with the final status. Returns the original result.
- */
-export async function track<T extends SendResultLike>(
+function submissionStatus(result: SendCallResult): TxStatus {
+  if (result.finalized === true && typeof result.receipt?.success === "boolean") {
+    return result.receipt.success ? "success" : "failed";
+  }
+  return result.admission === "rejected" || result.submitted === false ? "failed" : "pending";
+}
+
+/** Record the submission once and keep unresolved transactions eligible for reconciliation. */
+export async function track(
   meta: { label: string; contract: string; function: string },
-  call: () => Promise<T>
-): Promise<T> {
+  call: () => Promise<SendCallResult>
+): Promise<Pick<TxRecord, "status" | "message" | "txHash">> {
   const record = addTx({
     ...meta,
     status: "pending"
   });
+  let result: SendCallResult;
   try {
-    const result = await call();
-    const accepted = result?.accepted;
-    const finalized = result?.finalized;
-    const status: TxStatus =
-      accepted === false ? "failed" : finalized ? "success" : "pending";
-    updateTx(record.id, {
-      status,
-      txHash: result?.txHash,
-      message: result?.message
-    });
-    return result;
+    result = await call();
   } catch (e) {
     updateTx(record.id, {
       status: "failed",
@@ -158,4 +148,10 @@ export async function track<T extends SendResultLike>(
     });
     throw e;
   }
+  const status = submissionStatus(result);
+  const message = status === "success" ? undefined : sendCallFailureMessage(result) || undefined;
+  const outcome = { status, txHash: result.txHash, message };
+  updateTx(record.id, outcome);
+  if (status === "failed") throw new Error(message ?? "Transaction failed");
+  return outcome;
 }

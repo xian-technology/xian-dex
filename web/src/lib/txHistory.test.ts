@@ -6,6 +6,7 @@ vi.mock("./xian", () => ({ getClient: () => ({ getTx }) }));
 import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
 import { TxNotFoundError } from "@xian-tech/client";
 import { addTx, listTxs, reconcilePendingTxs, track } from "./txHistory";
+import type { SendCallResult } from "./wallet";
 
 const STALE_MS = 10 * 60 * 1000;
 const meta = { label: "Swap", contract: "con_dex", function: "swap" };
@@ -105,6 +106,32 @@ describe("reconcilePendingTxs", () => {
 
 describe("track", () => {
   beforeEach(() => vi.stubGlobal("localStorage", memoryStorage()));
+
+  it("keeps receipts without execution evidence pending and records a later success", async () => {
+    await expect(track(meta, async () => ({
+      submitted: true, admission: "accepted", finalized: true, txHash: "PENDING",
+    }))).resolves.toMatchObject({ status: "pending", txHash: "PENDING" });
+    expect(listTxs()[0]).toMatchObject({ status: "pending", txHash: "PENDING" });
+    await track(meta, async () => ({ submitted: true, admission: "unknown", finalized: true,
+      txHash: "OK", receipt: { success: true } }));
+    expect(listTxs()[0]).toMatchObject({ status: "success", txHash: "OK" });
+  });
+
+  it("uses execution evidence only from a finalized result", async () => {
+    await expect(track(meta, async () => ({ submitted: true, admission: "unknown", finalized: false,
+      txHash: "WAIT", receipt: { success: true } }))).resolves.toMatchObject({ status: "pending" });
+    await expect(track(meta, async () => ({ submitted: false, admission: "rejected", finalized: true,
+      txHash: "COMMITTED", receipt: { success: true } }))).resolves.toMatchObject({ status: "success" });
+  });
+
+  it.each([
+    { submitted: true, admission: "rejected", finalized: false, message: "Nonce too low" },
+    { submitted: false, admission: "unknown", finalized: false, message: "Mempool full" },
+    { submitted: true, admission: "unknown", finalized: true, receipt: { success: false, message: "Nonce too low" } },
+  ] satisfies SendCallResult[])("fails definite refusals and reverted executions (%j)", async (result) => {
+    await expect(track(meta, async () => ({ ...result, txHash: "FAILED" }))).rejects.toThrow(/Nonce too low|Mempool full/);
+    expect(listTxs()[0]).toMatchObject({ status: "failed", txHash: "FAILED" });
+  });
 
   it("records a rejected call with the failure message", async () => {
     await expect(

@@ -32,13 +32,6 @@ import { formatNumber } from "../lib/format";
 import { track } from "../lib/txHistory";
 import { txFailureMessage } from "../lib/txFailure";
 
-type SendResult = {
-  accepted?: boolean | null;
-  finalized?: boolean;
-  txHash?: string;
-  message?: string;
-};
-
 type Mode = "add" | "remove";
 
 export default function Liquidity() {
@@ -192,57 +185,44 @@ export default function Liquidity() {
   const out0 = pair && lp ? proportionalAmount(lp, pair.reserve0, pair.totalSupply, pair.precision0) : null;
   const out1 = pair && lp ? proportionalAmount(lp, pair.reserve1, pair.totalSupply, pair.precision1) : null;
 
+  async function approveForLiquidity(
+    token: { name: string; label: string; contract: string | Promise<string> },
+    call: Parameters<typeof track>[1],
+  ): Promise<boolean> {
+    const id = toasts.push({ kind: "pending", title: `Approving ${token.name}…` });
+    try {
+      const contract = await token.contract;
+      const approval = await track({ label: token.label, contract, function: "approve" }, call);
+      const confirmed = approval.status === "success";
+      toasts.update(id, {
+        kind: confirmed ? "success" : "info",
+        title: confirmed ? `${token.name} approved` : `${token.name} approval pending`,
+        message: approval.message,
+        txHash: approval.txHash,
+      });
+      return confirmed;
+    } catch (error) {
+      toasts.update(id, { kind: "error", title: `${token.name} approval failed`, message: txFailureMessage(error) });
+      return false;
+    }
+  }
+
   // ── Add Liquidity ────────────────────────────────────────────
   async function handleAdd() {
     if (!wallet.account || !tokenA || !tokenB) return;
     if (!a || !b) return;
     setBusy(true);
     try {
-      const approveAmtA = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : a;
-      const approveAmtB = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : b;
-      if (fixedUnits(allowanceA) < fixedUnits(a)) {
-        const id = toasts.push({ kind: "pending", title: `Approving ${tokenA.symbol}…` });
-        try {
-          const result = (await track(
-            {
-              label: `Approve ${tokenA.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
-              contract: tokenA.contract,
-              function: "approve"
-            },
-            () => approveToken(tokenA.contract, DEX_ROUTER, approveAmtA) as Promise<SendResult>
-          )) as SendResult;
-          if (result?.accepted === false) throw new Error(result.message ?? "Rejected");
-          toasts.update(id, { kind: "success", title: `${tokenA.symbol} approved` });
-        } catch (e) {
-          toasts.update(id, {
-            kind: "error",
-            title: "Approval failed",
-            message: txFailureMessage(e)
-          });
-          return;
-        }
-      }
-      if (fixedUnits(allowanceB) < fixedUnits(b)) {
-        const id = toasts.push({ kind: "pending", title: `Approving ${tokenB.symbol}…` });
-        try {
-          const result = (await track(
-            {
-              label: `Approve ${tokenB.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
-              contract: tokenB.contract,
-              function: "approve"
-            },
-            () => approveToken(tokenB.contract, DEX_ROUTER, approveAmtB) as Promise<SendResult>
-          )) as SendResult;
-          if (result?.accepted === false) throw new Error(result.message ?? "Rejected");
-          toasts.update(id, { kind: "success", title: `${tokenB.symbol} approved` });
-        } catch (e) {
-          toasts.update(id, {
-            kind: "error",
-            title: "Approval failed",
-            message: txFailureMessage(e)
-          });
-          return;
-        }
+      const inputs = [[tokenA, a, allowanceA], [tokenB, b, allowanceB]] as const;
+      for (const [token, amount, allowance] of inputs) {
+        if (fixedUnits(allowance) >= fixedUnits(amount)) continue;
+        const approvalAmount = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : amount;
+        const confirmed = await approveForLiquidity({
+          name: token.symbol,
+          label: `Approve ${token.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
+          contract: token.contract,
+        }, () => approveToken(token.contract, DEX_ROUTER, approvalAmount));
+        if (!confirmed) return;
       }
       const id = toasts.push({
         kind: "pending",
@@ -265,14 +245,14 @@ export default function Liquidity() {
               amountBMin: minimumAmountOutV2(b, settings.slippageBps, tokenB.precision ?? 30),
               to: wallet.account!,
               deadline: deadlineFromNow(settings.deadlineMin)
-            }) as Promise<SendResult>
+            })
         );
-        if (result?.accepted === false) throw new Error(result.message ?? "Rejected");
+        const confirmed = result.status === "success";
         toasts.update(id, {
-          kind: result?.finalized ? "success" : "info",
-          title: result?.finalized ? "Liquidity added" : "Liquidity submitted",
-          message: result?.message,
-          txHash: result?.txHash
+          kind: confirmed ? "success" : "info",
+          title: confirmed ? "Liquidity added" : "Liquidity submitted",
+          message: result.message,
+          txHash: result.txHash
         });
         setAmountA("");
         setAmountB("");
@@ -297,28 +277,13 @@ export default function Liquidity() {
     setBusy(true);
     try {
       if (fixedUnits(lpAllowance) < fixedUnits(lp)) {
-        const id = toasts.push({ kind: "pending", title: "Approving LP tokens…" });
-        try {
-          const lpApproveAmt = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : lp;
-          const lpTokenContract = (await getLpTokenName(pair.id)) ?? DEX_PAIRS;
-          const result = (await track(
-            {
-              label: `Approve LP #${pair.id}${settings.infiniteApproval ? " (∞)" : ""}`,
-              contract: lpTokenContract,
-              function: "approve"
-            },
-            () => approveLp(pair.id, DEX_ROUTER, lpApproveAmt) as Promise<SendResult>
-          )) as SendResult;
-          if (result?.accepted === false) throw new Error(result.message ?? "Rejected");
-          toasts.update(id, { kind: "success", title: "LP approved" });
-        } catch (e) {
-          toasts.update(id, {
-            kind: "error",
-            title: "LP approval failed",
-            message: txFailureMessage(e)
-          });
-          return;
-        }
+        const lpApproveAmt = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : lp;
+        const confirmed = await approveForLiquidity({
+          name: "LP tokens",
+          label: `Approve LP #${pair.id}${settings.infiniteApproval ? " (∞)" : ""}`,
+          contract: getLpTokenName(pair.id).then((name) => name ?? DEX_PAIRS),
+        }, () => approveLp(pair.id, DEX_ROUTER, lpApproveAmt));
+        if (!confirmed) return;
       }
       const minA = minimumAmountOutV2(out0, settings.slippageBps, pair.precision0 ?? 30);
       const minB = minimumAmountOutV2(out1, settings.slippageBps, pair.precision1 ?? 30);
@@ -343,14 +308,14 @@ export default function Liquidity() {
               amountBMin: tokenAisToken0 ? minB : minA,
               to: wallet.account!,
               deadline: deadlineFromNow(settings.deadlineMin)
-            }) as Promise<SendResult>
+            })
         );
-        if (result?.accepted === false) throw new Error(result.message ?? "Rejected");
+        const confirmed = result.status === "success";
         toasts.update(id, {
-          kind: result?.finalized ? "success" : "info",
-          title: result?.finalized ? "Liquidity removed" : "Removal submitted",
-          message: result?.message,
-          txHash: result?.txHash
+          kind: confirmed ? "success" : "info",
+          title: confirmed ? "Liquidity removed" : "Removal submitted",
+          message: result.message,
+          txHash: result.txHash
         });
         setRemoveAmount("");
         invalidatePairCache();

@@ -324,22 +324,22 @@ export default function Swap() {
       const amount = settings.infiniteApproval
         ? INFINITE_APPROVAL_AMOUNT
         : quote.amountIn;
-      const result = (await track(
+      const approval = await track(
         {
           label: `Approve ${fromToken.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
           contract: fromToken.contract,
           function: "approve"
         },
-        () => approveToken(fromToken.contract, DEX_ROUTER, amount) as Promise<{
-          accepted?: boolean | null;
-          finalized?: boolean;
-          txHash?: string;
-          message?: string;
-        }>
-      )) as { accepted?: boolean | null; message?: string };
-      if (result?.accepted === false) throw new Error(result.message ?? "Rejected");
-      toasts.update(id, { kind: "success", title: `${fromToken.symbol} approved` });
-      setReloadKey((k) => k + 1);
+        () => approveToken(fromToken.contract, DEX_ROUTER, amount)
+      );
+      const confirmed = approval.status === "success";
+      toasts.update(id, {
+        kind: confirmed ? "success" : "info",
+        title: confirmed ? `${fromToken.symbol} approved` : `${fromToken.symbol} approval pending`,
+        message: approval.message,
+        txHash: approval.txHash,
+      });
+      if (confirmed) setReloadKey((k) => k + 1);
     } catch (e) {
       toasts.update(id, {
         kind: "error",
@@ -374,23 +374,14 @@ export default function Swap() {
           contract: DEX_ROUTER,
           function: fn
         },
-        () => swap(request) as Promise<{
-            accepted?: boolean | null;
-            finalized?: boolean;
-            txHash?: string;
-            message?: string;
-          }>
+        () => swap(request)
       );
-      const accepted = result?.accepted;
-      const finalized = result?.finalized;
-      const message = result?.message;
-      const txHash = result?.txHash;
-      if (accepted === false) throw new Error(message ?? "Transaction rejected");
+      const confirmed = result.status === "success";
       toasts.update(id, {
-        kind: finalized ? "success" : "info",
-        title: finalized ? "Swap complete" : "Swap submitted",
-        message,
-        txHash
+        kind: confirmed ? "success" : "info",
+        title: confirmed ? "Swap complete" : "Swap submitted",
+        message: result.message,
+        txHash: result.txHash
       });
       setAmountIn("");
       invalidatePairCache();
