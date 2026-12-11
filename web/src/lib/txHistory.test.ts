@@ -75,15 +75,13 @@ describe("reconcilePendingTxs", () => {
     expect(statusOf(only.id)?.status).toBe("success");
   });
 
-  it("fails only stale records it cannot confirm", async () => {
+  it("expires only stale records without a transaction hash", async () => {
     const freshMissing = pending("NEW", 0);
-    const staleMissing = pending("OLD", STALE_MS + 1);
     const borderMissing = pending("BORDER", STALE_MS);
     const staleNoHash = pending(undefined, STALE_MS + 1);
+    const borderNoHash = pending(undefined, STALE_MS);
     const freshNoHash = pending(undefined, 0);
-    const staleUnreachable = pending("ERR", STALE_MS + 1);
     getTx.mockImplementation(async (hash: string) => {
-      if (hash === "ERR") throw new Error("offline");
       throw new TxNotFoundError(`tx (${hash}) not found`);
     });
 
@@ -91,16 +89,46 @@ describe("reconcilePendingTxs", () => {
 
     expect(statusOf(freshMissing.id)?.status).toBe("pending");
     expect(statusOf(freshNoHash.id)?.status).toBe("pending");
+    expect(statusOf(borderNoHash.id)?.status).toBe("pending");
     expect(statusOf(borderMissing.id)?.status).toBe("pending");
-    expect(statusOf(staleMissing.id)).toEqual({
-      status: "failed",
-      message: "Transaction not found on chain"
-    });
     expect(statusOf(staleNoHash.id)).toEqual({ status: "failed", message: "No tx hash recorded" });
-    expect(statusOf(staleUnreachable.id)).toEqual({
-      status: "failed",
-      message: "Could not reach RPC to confirm"
+  });
+
+  it("can settle a hashed submission after a stale lookup misses or the RPC is offline", async () => {
+    const missing = pending("OLD", STALE_MS + 1);
+    const offline = pending("OFFLINE", STALE_MS + 1);
+    getTx.mockImplementation(async (hash: string) => {
+      if (hash === "OFFLINE") throw new Error("offline");
+      throw new TxNotFoundError(`tx (${hash}) not found`);
     });
+
+    await reconcilePendingTxs();
+    expect(statusOf(missing.id)?.status).toBe("pending");
+    expect(statusOf(offline.id)?.status).toBe("pending");
+
+    getTx.mockImplementation(async (hash: string) => ({
+      success: hash === "OLD",
+      txHash: hash,
+      message: hash === "OFFLINE" ? "Swap expired" : undefined
+    }));
+
+    await reconcilePendingTxs();
+    expect(statusOf(missing.id)).toEqual({ status: "success", message: undefined });
+    expect(statusOf(offline.id)).toEqual({ status: "failed", message: "Swap expired" });
+  });
+
+  it("settles only a receipt that matches the recorded transaction hash", async () => {
+    const record = pending("aabb", 0);
+    getTx.mockResolvedValueOnce({ success: true });
+    getTx.mockResolvedValueOnce({ success: true, txHash: "C0DE" });
+    getTx.mockResolvedValueOnce({ success: true, txHash: "AABB" });
+
+    await reconcilePendingTxs();
+    expect(statusOf(record.id)?.status).toBe("pending");
+    await reconcilePendingTxs();
+    expect(statusOf(record.id)?.status).toBe("pending");
+    await reconcilePendingTxs();
+    expect(statusOf(record.id)?.status).toBe("success");
   });
 });
 

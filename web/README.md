@@ -149,7 +149,9 @@ src/
   loaded data visible when a refresh fails.
   Pool cards keep the lightweight reserve-poll sparkline.
 - Persistent transaction history drawer (last 50 actions) with status,
-  contract.function, age, copy-able tx hash.
+  contract.function, age, and a copyable transaction hash. A pending action
+  with a hash keeps its pending status through RPC outages and missing
+  receipts so it can settle when the matching receipt becomes available.
 
 Possible future work: cross-tab tx-status sync via storage events,
 per-pair volume/APR derived from `Swap` events, and a notification when a

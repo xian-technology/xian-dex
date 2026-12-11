@@ -1,11 +1,10 @@
-import { TxNotFoundError } from "@xian-tech/client";
 import { sendCallFailureMessage } from "@xian-tech/web-kit";
 import { STORAGE_KEYS } from "./constants";
 import { txFailureMessage } from "./txFailure";
 import type { SendCallResult } from "./wallet";
 import { getClient } from "./xian";
 
-const RECONCILE_STALE_MS = 10 * 60 * 1000;
+const UNRECORDED_HASH_TIMEOUT_MS = 10 * 60 * 1000;
 
 export type TxStatus = "pending" | "success" | "failed";
 
@@ -81,9 +80,8 @@ export function clearTxs(): void {
 }
 
 /**
- * Reconcile any records left in "pending" state (e.g. user closed the tab
- * while a tx was in-flight). For each, look up the tx by hash; if it's old
- * enough and still missing, mark it failed so it doesn't sit forever.
+ * Reconcile pending submissions by hash. A missing receipt leaves the
+ * outcome unresolved, even if the submission is old.
  */
 export async function reconcilePendingTxs(): Promise<void> {
   const pending = read().filter((r) => r.status === "pending");
@@ -96,30 +94,19 @@ export async function reconcilePendingTxs(): Promise<void> {
 type Client = ReturnType<typeof getClient>;
 
 async function reconcileRecord(client: Client, record: TxRecord, now: number): Promise<void> {
-  const stale = now - record.timestamp > RECONCILE_STALE_MS;
   // No hash means the wallet never even returned a submission ack.
   if (!record.txHash) {
-    if (stale) updateTx(record.id, { status: "failed", message: "No tx hash recorded" });
+    if (now - record.timestamp > UNRECORDED_HASH_TIMEOUT_MS) {
+      updateTx(record.id, { status: "failed", message: "No tx hash recorded" });
+    }
     return;
   }
-  let message = "Transaction not found on chain";
-  try {
-    const receipt = await client.getTx(record.txHash);
-    if (receipt.success) {
-      updateTx(record.id, { status: "success" });
-      return;
-    }
-    if (receipt.txHash) {
-      updateTx(record.id, {
-        status: "failed",
-        message: txFailureMessage(receipt.message || "Transaction failed")
-      });
-      return;
-    }
-  } catch (error) {
-    if (!(error instanceof TxNotFoundError)) message = "Could not reach RPC to confirm";
-  }
-  if (stale) updateTx(record.id, { status: "failed", message });
+  const receipt = await client.getTx(record.txHash).catch(() => undefined);
+  if (receipt?.txHash?.toUpperCase() !== record.txHash.toUpperCase()) return;
+
+  updateTx(record.id, receipt.success
+    ? { status: "success", message: undefined }
+    : { status: "failed", message: txFailureMessage(receipt.message || "Transaction failed") });
 }
 
 function submissionStatus(result: SendCallResult): TxStatus {
