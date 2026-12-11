@@ -1,3 +1,4 @@
+import { transactionFailureReason } from "@xian-tech/types";
 import { sendCallFailureMessage } from "@xian-tech/web-kit";
 import { STORAGE_KEYS } from "./constants";
 import { txFailureMessage } from "./txFailure";
@@ -18,6 +19,8 @@ export interface TxRecord {
   txHash?: string;
   message?: string;
 }
+
+type TxOutcome = Pick<TxRecord, "status" | "message" | "txHash">;
 
 const MAX_RECORDS = 50;
 
@@ -102,11 +105,16 @@ async function reconcileRecord(client: Client, record: TxRecord, now: number): P
     return;
   }
   const receipt = await client.getTx(record.txHash).catch(() => undefined);
-  if (receipt?.txHash?.toUpperCase() !== record.txHash.toUpperCase()) return;
+  const outcome = committedOutcome(record.txHash, receipt);
+  if (outcome) updateTx(record.id, outcome);
+}
 
-  updateTx(record.id, receipt.success
-    ? { status: "success", message: undefined }
-    : { status: "failed", message: txFailureMessage(receipt.message || "Transaction failed") });
+function committedOutcome(txHash: string, receipt: SendCallResult["receipt"]): TxOutcome | undefined {
+  if (receipt?.txHash?.toUpperCase() !== txHash.toUpperCase()) return;
+  if (typeof receipt.success !== "boolean") return;
+  return receipt.success
+    ? { txHash, status: "success", message: undefined }
+    : { txHash, status: "failed", message: txFailureMessage(transactionFailureReason(receipt.message) ?? "Transaction failed") };
 }
 
 function submissionStatus(result: SendCallResult): TxStatus {
@@ -119,15 +127,16 @@ function submissionStatus(result: SendCallResult): TxStatus {
 /** Record the submission once and keep unresolved transactions eligible for reconciliation. */
 export async function track(
   meta: { label: string; contract: string; function: string },
-  call: () => Promise<SendCallResult>
-): Promise<Pick<TxRecord, "status" | "message" | "txHash">> {
+  call: (chainId: string) => Promise<SendCallResult>
+): Promise<TxOutcome> {
   const record = addTx({
     ...meta,
     status: "pending"
   });
+  const client = getClient();
   let result: SendCallResult;
   try {
-    result = await call();
+    result = await call(await client.getChainId());
   } catch (e) {
     updateTx(record.id, {
       status: "failed",
@@ -136,9 +145,17 @@ export async function track(
     throw e;
   }
   const status = submissionStatus(result);
-  const message = status === "success" ? undefined : sendCallFailureMessage(result) || undefined;
-  const outcome = { status, txHash: result.txHash, message };
+  const message = status === "failed" ? sendCallFailureMessage(result) ?? undefined : undefined;
+  let outcome: TxOutcome = { status, txHash: result.txHash, message };
   updateTx(record.id, outcome);
-  if (status === "failed") throw new Error(message ?? "Transaction failed");
+  if (status === "pending" && result.txHash) {
+    const receipt = await client.waitForTx(result.txHash).catch(() => undefined);
+    const committed = committedOutcome(result.txHash, receipt);
+    if (committed) {
+      outcome = committed;
+      updateTx(record.id, outcome);
+    }
+  }
+  if (outcome.status === "failed") throw new Error(outcome.message ?? "Transaction failed");
   return outcome;
 }

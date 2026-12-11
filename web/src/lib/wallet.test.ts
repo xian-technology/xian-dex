@@ -43,7 +43,7 @@ describe("wallet bridge", () => {
     });
   });
 
-  it("sends calls with DEX wait defaults", async () => {
+  it("gets admission before looking up the receipt separately", async () => {
     const request = vi.fn(async () => ({
       txHash: "DEX123", submitted: true, admission: "accepted", finalized: true, receipt: { success: true },
     }));
@@ -53,6 +53,7 @@ describe("wallet bridge", () => {
       sendCall({
         contract: "currency",
         function: "approve",
+        chainId: "xian-local",
         kwargs: { amount: 10, to: "router" }
       })
     ).resolves.toMatchObject({ txHash: "DEX123" });
@@ -64,10 +65,11 @@ describe("wallet bridge", () => {
           intent: {
             contract: "currency",
             function: "approve",
+            chainId: "xian-local",
             kwargs: { amount: 10, to: "router" }
           },
-          mode: undefined,
-          waitForTx: true,
+          mode: "checktx",
+          waitForTx: false,
           timeoutMs: 30_000,
           pollIntervalMs: undefined
         }

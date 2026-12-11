@@ -221,7 +221,7 @@ export default function Liquidity() {
           name: token.symbol,
           label: `Approve ${token.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
           contract: token.contract,
-        }, () => approveToken(token.contract, DEX_ROUTER, approvalAmount));
+        }, (chainId) => approveToken(token.contract, DEX_ROUTER, approvalAmount, chainId));
         if (!confirmed) return;
       }
       const id = toasts.push({
@@ -235,7 +235,7 @@ export default function Liquidity() {
             contract: DEX_ROUTER,
             function: "addLiquidity"
           },
-          () =>
+          (chainId) =>
             addLiquidity({
               tokenA: tokenA.contract,
               tokenB: tokenB.contract,
@@ -245,7 +245,7 @@ export default function Liquidity() {
               amountBMin: minimumAmountOutV2(b, settings.slippageBps, tokenB.precision ?? 30),
               to: wallet.account!,
               deadline: deadlineFromNow(settings.deadlineMin)
-            })
+            }, chainId)
         );
         const confirmed = result.status === "success";
         toasts.update(id, {
@@ -282,7 +282,7 @@ export default function Liquidity() {
           name: "LP tokens",
           label: `Approve LP #${pair.id}${settings.infiniteApproval ? " (∞)" : ""}`,
           contract: getLpTokenName(pair.id).then((name) => name ?? DEX_PAIRS),
-        }, () => approveLp(pair.id, DEX_ROUTER, lpApproveAmt));
+        }, (chainId) => approveLp(pair.id, DEX_ROUTER, lpApproveAmt, chainId));
         if (!confirmed) return;
       }
       const minA = minimumAmountOutV2(out0, settings.slippageBps, pair.precision0 ?? 30);
@@ -299,7 +299,7 @@ export default function Liquidity() {
             contract: DEX_ROUTER,
             function: "removeLiquidity"
           },
-          () =>
+          (chainId) =>
             removeLiquidity({
               tokenA: tokenA.contract,
               tokenB: tokenB.contract,
@@ -308,7 +308,7 @@ export default function Liquidity() {
               amountBMin: tokenAisToken0 ? minB : minA,
               to: wallet.account!,
               deadline: deadlineFromNow(settings.deadlineMin)
-            })
+            }, chainId)
         );
         const confirmed = result.status === "success";
         toasts.update(id, {

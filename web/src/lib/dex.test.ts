@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SendCallResult } from "./wallet";
 
+const CHAIN_ID = "xian-local";
 const sendCall = vi.hoisted(() => vi.fn<() => Promise<SendCallResult>>(async () => ({
   submitted: true, admission: "accepted", finalized: true, txHash: "DEX123", receipt: { success: true },
 })));
@@ -17,7 +18,10 @@ vi.mock("./wallet", () => ({ sendCall }));
 const estimateChi = vi.hoisted(() => vi.fn(async () => ({ estimated: 1_000, simulation: {} })));
 const getRpcEpoch = vi.hoisted(() => vi.fn(() => 0));
 
-vi.mock("./xian", () => ({ getClient: () => ({ getState, estimateChi }), getRpcEpoch }));
+vi.mock("./xian", () => ({
+  getClient: () => ({ getState, estimateChi, getChainId: async () => CHAIN_ID }),
+  getRpcEpoch
+}));
 vi.mock("./tokens", () => ({ getTokenInfo: async () => ({ precision: 8 }) }));
 
 import { DEX_ROUTER } from "./constants";
@@ -46,9 +50,10 @@ describe("DEX transaction helpers", () => {
   });
 
   it("builds token approval calls", async () => {
-    await approveToken("currency", DEX_ROUTER, "25");
+    await approveToken("currency", DEX_ROUTER, "25", CHAIN_ID);
 
     expect(sendCall).toHaveBeenCalledWith({
+      chainId: CHAIN_ID,
       contract: "currency",
       function: "approve",
       kwargs: { amount: { __fixed__: "25" }, to: DEX_ROUTER }
@@ -84,9 +89,10 @@ describe("DEX transaction helpers", () => {
       slippageBps: 100,
       deadline,
       supportingFeeOnTransfer: true
-    });
+    }, CHAIN_ID);
 
     expect(sendCall).toHaveBeenCalledWith({
+      chainId: CHAIN_ID,
       contract: DEX_ROUTER,
       function: "swapExactTokensForTokensSupportingFeeOnTransferTokens",
       kwargs: {
@@ -112,9 +118,10 @@ describe("DEX transaction helpers", () => {
       amountBMin: "528.77500997585",
       to: "b".repeat(64),
       deadline
-    });
+    }, CHAIN_ID);
 
     expect(sendCall).toHaveBeenCalledWith({
+      chainId: CHAIN_ID,
       contract: DEX_ROUTER,
       function: "addLiquidity",
       kwargs: {
@@ -141,9 +148,10 @@ describe("DEX transaction helpers", () => {
       amountBMin: "106.5",
       to: "b".repeat(64),
       deadline
-    });
+    }, CHAIN_ID);
 
     expect(sendCall).toHaveBeenCalledWith({
+      chainId: CHAIN_ID,
       contract: DEX_ROUTER,
       function: "removeLiquidity",
       kwargs: {
@@ -247,10 +255,11 @@ describe("DEX transaction helpers", () => {
     // approve on THAT token contract — not a nonexistent con_pairs.liqApprove.
     getState.mockResolvedValueOnce("con_lp_pair_7");
 
-    await approveLp(7, DEX_ROUTER, "100");
+    await approveLp(7, DEX_ROUTER, "100", CHAIN_ID);
 
     expect(getState).toHaveBeenCalledWith("con_pairs", "pairs", ["7", "lpToken"]);
     expect(sendCall).toHaveBeenCalledWith({
+      chainId: CHAIN_ID,
       contract: "con_lp_pair_7",
       function: "approve",
       kwargs: { amount: { __fixed__: "100" }, to: DEX_ROUTER }
@@ -278,7 +287,7 @@ describe("DEX transaction helpers", () => {
 
   it("throws when the pair has no bound LP token", async () => {
     getState.mockResolvedValueOnce(null);
-    await expect(approveLp(99, DEX_ROUTER, "100")).rejects.toThrow("No LP token");
+    await expect(approveLp(99, DEX_ROUTER, "100", CHAIN_ID)).rejects.toThrow("No LP token");
     expect(sendCall).not.toHaveBeenCalled();
   });
 });
@@ -312,7 +321,7 @@ describe("executed but failed transactions", () => {
   };
   const removeAndTrack = () => track(
     { label: "Remove liquidity", contract: DEX_ROUTER, function: "removeLiquidity" },
-    () => removeLiquidity(request),
+    (chainId) => removeLiquidity(request, chainId),
   );
 
   it("reject with the receipt message instead of reporting success", async () => {

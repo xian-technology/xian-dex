@@ -219,9 +219,10 @@ export type { XianDatetime };
 export async function approveToken(
   token: string,
   spender: string,
-  amount: string
+  amount: string,
+  chainId: string
 ): Promise<SendCallResult> {
-  return sendCall(planXianDexV2TokenApproval({ token, spender, amount }));
+  return sendCall({ ...planXianDexV2TokenApproval({ token, spender, amount }), chainId });
 }
 
 /** The simulated chi of the call; the wallet supplies it plus a 2-chi margin. */
@@ -244,8 +245,8 @@ export async function estimateChiFor(
   }
 }
 
-export async function swap(args: XianDexV2SwapPlanRequest): Promise<SendCallResult> {
-  return sendCall(planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER }).call);
+export async function swap(args: XianDexV2SwapPlanRequest, chainId: string): Promise<SendCallResult> {
+  return sendCall({ ...planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER }).call, chainId });
 }
 
 export interface AddLiquidityArgs {
@@ -259,8 +260,9 @@ export interface AddLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function addLiquidity(args: AddLiquidityArgs): Promise<SendCallResult> {
+export async function addLiquidity(args: AddLiquidityArgs, chainId: string): Promise<SendCallResult> {
   return sendCall({
+    chainId,
     contract: DEX_ROUTER,
     function: "addLiquidity",
     kwargs: {
@@ -286,8 +288,9 @@ export interface RemoveLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function removeLiquidity(args: RemoveLiquidityArgs): Promise<SendCallResult> {
+export async function removeLiquidity(args: RemoveLiquidityArgs, chainId: string): Promise<SendCallResult> {
   return sendCall({
+    chainId,
     contract: DEX_ROUTER,
     function: "removeLiquidity",
     kwargs: {
@@ -305,11 +308,12 @@ export async function removeLiquidity(args: RemoveLiquidityArgs): Promise<SendCa
 export async function approveLp(
   pairId: number,
   spender: string,
-  amount: string
+  amount: string,
+  chainId: string
 ): Promise<SendCallResult> {
   const lpToken = await getLpTokenName(pairId);
   if (!lpToken) {
     throw new Error(`No LP token bound to pair ${pairId}`);
   }
-  return sendCall(planXianDexV2TokenApproval({ token: lpToken, spender, amount }));
+  return approveToken(lpToken, spender, amount, chainId);
 }

@@ -330,7 +330,7 @@ export default function Swap() {
           contract: fromToken.contract,
           function: "approve"
         },
-        () => approveToken(fromToken.contract, DEX_ROUTER, amount)
+        (chainId) => approveToken(fromToken.contract, DEX_ROUTER, amount, chainId)
       );
       const confirmed = approval.status === "success";
       toasts.update(id, {
@@ -374,7 +374,7 @@ export default function Swap() {
           contract: DEX_ROUTER,
           function: fn
         },
-        () => swap(request)
+        (chainId) => swap(request, chainId)
       );
       const confirmed = result.status === "success";
       toasts.update(id, {

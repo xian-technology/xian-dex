@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getTx = vi.hoisted(() => vi.fn());
-vi.mock("./xian", () => ({ getClient: () => ({ getTx }) }));
+const waitForTx = vi.hoisted(() => vi.fn());
+vi.mock("./xian", () => ({
+  getClient: () => ({ getTx, waitForTx, getChainId: async () => "xian-local" })
+}));
 
 import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
-import { TxNotFoundError } from "@xian-tech/client";
+import { TxNotFoundError, TxTimeoutError } from "@xian-tech/client";
 import { addTx, listTxs, reconcilePendingTxs, track } from "./txHistory";
 import type { SendCallResult } from "./wallet";
 
@@ -133,7 +136,47 @@ describe("reconcilePendingTxs", () => {
 });
 
 describe("track", () => {
-  beforeEach(() => vi.stubGlobal("localStorage", memoryStorage()));
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    waitForTx.mockReset().mockRejectedValue(new TxTimeoutError("receipt not yet available"));
+  });
+
+  it("journals the admitted hash before waiting for a receipt on the same configured chain", async () => {
+    let recordBeforeLookup;
+    waitForTx.mockImplementationOnce(async () => {
+      recordBeforeLookup = listTxs()[0];
+      throw new TxTimeoutError("receipt not yet available");
+    });
+    const submit = vi.fn(async () => ({
+      submitted: true, admission: "accepted", finalized: false, txHash: "WAIT"
+    }) satisfies SendCallResult);
+
+    await expect(track(meta, submit)).resolves.toMatchObject({ status: "pending", txHash: "WAIT" });
+    expect(submit).toHaveBeenCalledExactlyOnceWith("xian-local");
+    expect(waitForTx).toHaveBeenCalledExactlyOnceWith("WAIT");
+    expect(recordBeforeLookup).toMatchObject({ status: "pending", txHash: "WAIT" });
+    expect(listTxs()[0]).toMatchObject({ status: "pending", txHash: "WAIT" });
+  });
+
+  it("returns committed success before a dependent action can proceed", async () => {
+    waitForTx.mockResolvedValueOnce({ success: true, txHash: "DONE" });
+    await expect(track(meta, async () => ({
+      submitted: true, admission: "accepted", finalized: false, txHash: "DONE"
+    }))).resolves.toMatchObject({ status: "success", txHash: "DONE" });
+    expect(listTxs()[0]).toMatchObject({ status: "success", txHash: "DONE" });
+  });
+
+  it("reports a structured execution failure from the matching committed receipt", async () => {
+    waitForTx.mockResolvedValueOnce({
+      success: false, txHash: "DONE", message: { result: "AssertionError('Swap expired')" }
+    });
+    await expect(track(meta, async () => ({
+      submitted: true, admission: "accepted", finalized: false, txHash: "DONE"
+    }))).rejects.toThrow("AssertionError('Swap expired')");
+    expect(listTxs()[0]).toMatchObject({
+      status: "failed", txHash: "DONE", message: "AssertionError('Swap expired')"
+    });
+  });
 
   it("keeps receipts without execution evidence pending and records a later success", async () => {
     await expect(track(meta, async () => ({

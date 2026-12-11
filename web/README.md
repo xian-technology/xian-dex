@@ -37,7 +37,10 @@ Vite + React 19 + TypeScript, no Tailwind).
 Reads use a shared `XianClient` (RPC URL configurable in the Settings modal,
 persisted in `localStorage`). Writes are delegated to the browser wallet via
 `window.xian.provider.request({ method: "xian_sendCall", ... })`. The wallet
-signs and broadcasts; the dapp never holds keys.
+signs and broadcasts. Each call specifies the chain ID from the configured
+RPC. The app records the transaction hash as soon as the wallet returns it
+and checks for a matching committed receipt on that RPC. Approvals must
+commit successfully before a dependent liquidity action can continue.
 
 The header detects whether the wallet is injected and shows a "No wallet"
 chip if it is missing. Account / chain change events are observed.
