@@ -12,24 +12,24 @@ import { useToasts } from "../hooks/useToasts";
 import { useRpcEpoch } from "../hooks/useRpcEpoch";
 import {
   addLiquidity,
-  approveLp,
   approveToken,
   deadlineFromNow,
   findDirectRoute,
-  getLpAllowance,
   getLpBalanceSnapshot,
   getLpTokenName,
+  getPairId,
   getPair,
   invalidatePairCache,
   removeLiquidity,
   type PairInfo
 } from "../lib/dex";
-import { getAllowance, getBalance, getTokenInfo, type TokenInfo } from "../lib/tokens";
-import { DEX_PAIRS, DEX_ROUTER, INFINITE_APPROVAL_AMOUNT, NATIVE_TOKEN } from "../lib/constants";
+import { getBalance, getTokenInfo, readAllowance, type TokenInfo } from "../lib/tokens";
+import { DEX_ROUTER, INFINITE_APPROVAL_AMOUNT, NATIVE_TOKEN } from "../lib/constants";
 import { fixedUnits, minimumAmountOutV2 } from "@xian-tech/dex";
-import { displayRate, positiveAmount, proportionalAmount } from "../lib/amounts";
+import { displayRate, liquidityDepositAmounts, positiveAmount, proportionalAmount } from "../lib/amounts";
 import { formatNumber } from "../lib/format";
 import { track } from "../lib/txHistory";
+import { captureTxContext, type TxContext } from "../lib/txContext";
 import { txFailureMessage } from "../lib/txFailure";
 
 type Mode = "add" | "remove";
@@ -52,10 +52,7 @@ export default function Liquidity() {
   const [pair, setPair] = useState<PairInfo | null>(null);
   const [balanceA, setBalanceA] = useState("0");
   const [balanceB, setBalanceB] = useState("0");
-  const [allowanceA, setAllowanceA] = useState("0");
-  const [allowanceB, setAllowanceB] = useState("0");
   const [lpBalanceInput, setLpBalanceInput] = useState("0");
-  const [lpAllowance, setLpAllowance] = useState("0");
   const [removeAmount, setRemoveAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -114,34 +111,25 @@ export default function Liquidity() {
     };
   }, [tokenA, tokenB, reload, rpcEpoch]);
 
-  // balances + allowances
+  // balances
   useEffect(() => {
     let cancel = false;
     (async () => {
       if (!wallet.account) {
         setBalanceA("0");
         setBalanceB("0");
-        setAllowanceA("0");
-        setAllowanceB("0");
         setLpBalanceInput("0");
-        setLpAllowance("0");
         return;
       }
       const tasks: Promise<unknown>[] = [];
       if (tokenA) {
         tasks.push(
-          getBalance(tokenA.contract, wallet.account).then((b) => !cancel && setBalanceA(b)),
-          getAllowance(tokenA.contract, wallet.account, DEX_ROUTER).then(
-            (a) => !cancel && setAllowanceA(a)
-          )
+          getBalance(tokenA.contract, wallet.account).then((b) => !cancel && setBalanceA(b))
         );
       }
       if (tokenB) {
         tasks.push(
-          getBalance(tokenB.contract, wallet.account).then((b) => !cancel && setBalanceB(b)),
-          getAllowance(tokenB.contract, wallet.account, DEX_ROUTER).then(
-            (a) => !cancel && setAllowanceB(a)
-          )
+          getBalance(tokenB.contract, wallet.account).then((b) => !cancel && setBalanceB(b))
         );
       }
       if (pair) {
@@ -149,14 +137,10 @@ export default function Liquidity() {
           getLpBalanceSnapshot(pair.id, wallet.account).then((balance) => {
             if (cancel) return;
             setLpBalanceInput(balance.input);
-          }),
-          getLpAllowance(pair.id, wallet.account, DEX_ROUTER).then(
-            (a) => !cancel && setLpAllowance(a)
-          )
+          })
         );
       } else {
         setLpBalanceInput("0");
-        setLpAllowance("0");
       }
       await Promise.all(tasks);
     })();
@@ -185,14 +169,21 @@ export default function Liquidity() {
   const out0 = pair && lp ? proportionalAmount(lp, pair.reserve0, pair.totalSupply, pair.precision0) : null;
   const out1 = pair && lp ? proportionalAmount(lp, pair.reserve1, pair.totalSupply, pair.precision1) : null;
 
-  async function approveForLiquidity(
-    token: { name: string; label: string; contract: string | Promise<string> },
-    call: Parameters<typeof track>[1],
+  async function ensureAllowance(
+    context: TxContext, token: { name: string; contract: string }, amount: string,
   ): Promise<boolean> {
+    await context.assertCurrent();
+    const allowance = await readAllowance(context.client, token.contract, context.expectedSender, DEX_ROUTER);
+    if (fixedUnits(allowance) >= fixedUnits(amount)) return true;
+
     const id = toasts.push({ kind: "pending", title: `Approving ${token.name}…` });
     try {
-      const contract = await token.contract;
-      const approval = await track({ label: token.label, contract, function: "approve" }, call);
+      const approvalAmount = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : amount;
+      const approval = await track(
+        context,
+        { label: `Approve ${token.name}`, contract: token.contract, function: "approve" },
+        (sender) => approveToken(token.contract, DEX_ROUTER, approvalAmount, sender),
+      );
       const confirmed = approval.status === "success";
       toasts.update(id, {
         kind: confirmed ? "success" : "info",
@@ -207,127 +198,112 @@ export default function Liquidity() {
     }
   }
 
-  // ── Add Liquidity ────────────────────────────────────────────
   async function handleAdd() {
-    if (!wallet.account || !tokenA || !tokenB) return;
-    if (!a || !b) return;
+    if (!wallet.account || !tokenA || !tokenB || !a || !b) return;
     setBusy(true);
+    let id: number | undefined;
+    let context: TxContext | undefined;
     try {
-      const inputs = [[tokenA, a, allowanceA], [tokenB, b, allowanceB]] as const;
-      for (const [token, amount, allowance] of inputs) {
-        if (fixedUnits(allowance) >= fixedUnits(amount)) continue;
-        const approvalAmount = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : amount;
-        const confirmed = await approveForLiquidity({
-          name: token.symbol,
-          label: `Approve ${token.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
-          contract: token.contract,
-        }, (chainId) => approveToken(token.contract, DEX_ROUTER, approvalAmount, chainId));
-        if (!confirmed) return;
+      const action = await captureTxContext(wallet.account);
+      context = action;
+      const inputs = [[tokenA, a], [tokenB, b]] as const;
+      for (const [token, amount] of inputs) {
+        if (!await ensureAllowance(action, { name: token.symbol, contract: token.contract }, amount)) return;
       }
-      const id = toasts.push({
-        kind: "pending",
-        title: `Adding liquidity ${tokenA.symbol}/${tokenB.symbol}…`
+
+      id = toasts.push({ kind: "pending", title: `Adding liquidity ${tokenA.symbol}/${tokenB.symbol}…` });
+      const amountAMin = minimumAmountOutV2(a, settings.slippageBps, tokenA.precision ?? 30);
+      const amountBMin = minimumAmountOutV2(b, settings.slippageBps, tokenB.precision ?? 30);
+      const pairId = await getPairId(tokenA.contract, tokenB.contract, action.client);
+      const fresh = pairId === null ? null : await getPair(pairId, action.client);
+      if (pairId !== null && !fresh) throw new Error("The current pool snapshot is unavailable");
+      const forward = fresh?.token0 === tokenA.contract;
+      const reserveA = (forward ? fresh?.reserve0 : fresh?.reserve1) ?? "0";
+      const reserveB = (forward ? fresh?.reserve1 : fresh?.reserve0) ?? "0";
+      const [usedA, usedB] = liquidityDepositAmounts(a, b, reserveA, reserveB, tokenA.precision, tokenB.precision);
+      if (fixedUnits(usedA) < fixedUnits(amountAMin) || fixedUnits(usedB) < fixedUnits(amountBMin)) {
+        throw new Error("The pool moved beyond your slippage limit. Review the updated quote.");
+      }
+      const [approvedA, approvedB] = await Promise.all(inputs.map(([token]) =>
+        readAllowance(action.client, token.contract, action.expectedSender, DEX_ROUTER)
+      ));
+      if (fixedUnits(approvedA) < fixedUnits(usedA) || fixedUnits(approvedB) < fixedUnits(usedB)) {
+        throw new Error("Token allowance changed. Review the approvals and try again.");
+      }
+      const result = await track(action, {
+        label: `Add ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "addLiquidity",
+      }, (sender) => addLiquidity({
+        tokenA: tokenA.contract, tokenB: tokenB.contract, amountADesired: a, amountBDesired: b,
+        amountAMin, amountBMin, to: action.expectedSender, deadline: deadlineFromNow(settings.deadlineMin),
+      }, sender));
+      const confirmed = result.status === "success";
+      toasts.update(id, {
+        kind: confirmed ? "success" : "info", title: confirmed ? "Liquidity added" : "Liquidity submitted",
+        message: result.message, txHash: result.txHash,
       });
-      try {
-        const result = await track(
-          {
-            label: `Add ${tokenA.symbol}/${tokenB.symbol} liquidity`,
-            contract: DEX_ROUTER,
-            function: "addLiquidity"
-          },
-          (chainId) =>
-            addLiquidity({
-              tokenA: tokenA.contract,
-              tokenB: tokenB.contract,
-              amountADesired: a,
-              amountBDesired: b,
-              amountAMin: minimumAmountOutV2(a, settings.slippageBps, tokenA.precision ?? 30),
-              amountBMin: minimumAmountOutV2(b, settings.slippageBps, tokenB.precision ?? 30),
-              to: wallet.account!,
-              deadline: deadlineFromNow(settings.deadlineMin)
-            }, chainId)
-        );
-        const confirmed = result.status === "success";
-        toasts.update(id, {
-          kind: confirmed ? "success" : "info",
-          title: confirmed ? "Liquidity added" : "Liquidity submitted",
-          message: result.message,
-          txHash: result.txHash
-        });
-        setAmountA("");
-        setAmountB("");
-        invalidatePairCache();
-        setReload((k) => k + 1);
-      } catch (e) {
-        toasts.update(id, {
-          kind: "error",
-          title: "Add liquidity failed",
-          message: txFailureMessage(e)
-        });
-      }
+      setAmountA("");
+      setAmountB("");
+    } catch (error) {
+      const notice = { kind: "error" as const, title: "Add liquidity stopped", message: txFailureMessage(error) };
+      if (id !== undefined) toasts.update(id, notice);
+      else toasts.push(notice);
     } finally {
+      context?.close();
+      invalidatePairCache();
+      setReload((k) => k + 1);
       setBusy(false);
     }
   }
 
-  // ── Remove Liquidity ─────────────────────────────────────────
   async function handleRemove() {
-    if (!wallet.account || !pair || !tokenA || !tokenB) return;
-    if (!lp || !out0 || !out1) return;
+    if (!wallet.account || !pair || !tokenA || !tokenB || !lp || !out0 || !out1) return;
     setBusy(true);
+    let id: number | undefined;
+    let context: TxContext | undefined;
     try {
-      if (fixedUnits(lpAllowance) < fixedUnits(lp)) {
-        const lpApproveAmt = settings.infiniteApproval ? INFINITE_APPROVAL_AMOUNT : lp;
-        const confirmed = await approveForLiquidity({
-          name: "LP tokens",
-          label: `Approve LP #${pair.id}${settings.infiniteApproval ? " (∞)" : ""}`,
-          contract: getLpTokenName(pair.id).then((name) => name ?? DEX_PAIRS),
-        }, (chainId) => approveLp(pair.id, DEX_ROUTER, lpApproveAmt, chainId));
-        if (!confirmed) return;
+      const action = await captureTxContext(wallet.account);
+      context = action;
+      const lpToken = await getLpTokenName(pair.id, action.client);
+      if (!lpToken) throw new Error("The pool has no LP token");
+      if (!await ensureAllowance(action, { name: "LP tokens", contract: lpToken }, lp)) return;
+
+      id = toasts.push({ kind: "pending", title: `Removing liquidity ${tokenA.symbol}/${tokenB.symbol}…` });
+      const [fresh, allowance] = await Promise.all([
+        getPair(pair.id, action.client),
+        readAllowance(action.client, lpToken, action.expectedSender, DEX_ROUTER),
+      ]);
+      if (fixedUnits(allowance) < fixedUnits(lp)) {
+        throw new Error("LP token allowance changed. Review the approval and try again.");
       }
-      const minA = minimumAmountOutV2(out0, settings.slippageBps, pair.precision0 ?? 30);
-      const minB = minimumAmountOutV2(out1, settings.slippageBps, pair.precision1 ?? 30);
+      const min0 = minimumAmountOutV2(out0, settings.slippageBps, pair.precision0 ?? 30);
+      const min1 = minimumAmountOutV2(out1, settings.slippageBps, pair.precision1 ?? 30);
+      if (!fresh || fresh.token0 !== pair.token0 || fresh.token1 !== pair.token1 ||
+          fixedUnits(proportionalAmount(lp, fresh.reserve0, fresh.totalSupply, fresh.precision0) ?? "0") < fixedUnits(min0) ||
+          fixedUnits(proportionalAmount(lp, fresh.reserve1, fresh.totalSupply, fresh.precision1) ?? "0") < fixedUnits(min1)) {
+        throw new Error("The pool moved beyond your slippage limit. Review the updated quote.");
+      }
       const tokenAisToken0 = pair.token0 === tokenA.contract;
-      const id = toasts.push({
-        kind: "pending",
-        title: `Removing liquidity ${tokenA.symbol}/${tokenB.symbol}…`
+      const result = await track(action, {
+        label: `Remove ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "removeLiquidity",
+      }, (sender) => removeLiquidity({
+        tokenA: tokenA.contract, tokenB: tokenB.contract, liquidity: lp,
+        amountAMin: tokenAisToken0 ? min0 : min1, amountBMin: tokenAisToken0 ? min1 : min0,
+        to: action.expectedSender, deadline: deadlineFromNow(settings.deadlineMin),
+      }, sender));
+      const confirmed = result.status === "success";
+      toasts.update(id, {
+        kind: confirmed ? "success" : "info", title: confirmed ? "Liquidity removed" : "Removal submitted",
+        message: result.message, txHash: result.txHash,
       });
-      try {
-        const result = await track(
-          {
-            label: `Remove ${tokenA.symbol}/${tokenB.symbol} liquidity`,
-            contract: DEX_ROUTER,
-            function: "removeLiquidity"
-          },
-          (chainId) =>
-            removeLiquidity({
-              tokenA: tokenA.contract,
-              tokenB: tokenB.contract,
-              liquidity: lp,
-              amountAMin: tokenAisToken0 ? minA : minB,
-              amountBMin: tokenAisToken0 ? minB : minA,
-              to: wallet.account!,
-              deadline: deadlineFromNow(settings.deadlineMin)
-            }, chainId)
-        );
-        const confirmed = result.status === "success";
-        toasts.update(id, {
-          kind: confirmed ? "success" : "info",
-          title: confirmed ? "Liquidity removed" : "Removal submitted",
-          message: result.message,
-          txHash: result.txHash
-        });
-        setRemoveAmount("");
-        invalidatePairCache();
-        setReload((k) => k + 1);
-      } catch (e) {
-        toasts.update(id, {
-          kind: "error",
-          title: "Remove failed",
-          message: txFailureMessage(e)
-        });
-      }
+      setRemoveAmount("");
+    } catch (error) {
+      const notice = { kind: "error" as const, title: "Remove liquidity stopped", message: txFailureMessage(error) };
+      if (id !== undefined) toasts.update(id, notice);
+      else toasts.push(notice);
     } finally {
+      context?.close();
+      invalidatePairCache();
+      setReload((k) => k + 1);
       setBusy(false);
     }
   }

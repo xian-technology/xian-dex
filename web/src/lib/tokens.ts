@@ -145,13 +145,17 @@ export async function getAllowance(
   owner: string,
   spender: string
 ): Promise<string> {
-  const client = getClient();
   try {
-    const value = await client.getState(contract, "approvals", [owner, spender]);
-    return chainAmount(value);
+    return await readAllowance(getClient(), contract, owner, spender);
   } catch {
     return "0";
   }
+}
+
+export async function readAllowance(
+  client: ReturnType<typeof getClient>, contract: string, owner: string, spender: string
+): Promise<string> {
+  return chainAmount(await client.getState(contract, "approvals", [owner, spender]));
 }
 
 export function clearTokenCache(): void {

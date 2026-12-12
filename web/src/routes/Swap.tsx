@@ -23,9 +23,10 @@ import {
   invalidatePairCache,
   isFeeOnTransfer,
   quoteSwap,
+  refreshSwapQuote,
   swap
 } from "../lib/dex";
-import { getTokenInfo, getAllowance, getBalance, type TokenInfo } from "../lib/tokens";
+import { getTokenInfo, getAllowance, getBalance, readAllowance, type TokenInfo } from "../lib/tokens";
 import { DEX_ROUTER, INFINITE_APPROVAL_AMOUNT, NATIVE_TOKEN } from "../lib/constants";
 import {
   bpsToPercent,
@@ -36,6 +37,7 @@ import {
 } from "../lib/format";
 import { displayRate, positiveAmount } from "../lib/amounts";
 import { track } from "../lib/txHistory";
+import { captureTxContext, type TxContext } from "../lib/txContext";
 import { txFailureMessage } from "../lib/txFailure";
 
 interface PanelProps {
@@ -317,20 +319,24 @@ export default function Swap() {
   }
 
   async function handleApprove() {
-    if (!fromToken || !quote) return;
+    if (!fromToken || !quote || !wallet.account) return;
     setBusy(true);
     const id = toasts.push({ kind: "pending", title: `Approving ${fromToken.symbol}…` });
+    let context: TxContext | undefined;
     try {
       const amount = settings.infiniteApproval
         ? INFINITE_APPROVAL_AMOUNT
         : quote.amountIn;
+      const action = await captureTxContext(wallet.account);
+      context = action;
       const approval = await track(
+        action,
         {
           label: `Approve ${fromToken.symbol}${settings.infiniteApproval ? " (∞)" : ""}`,
           contract: fromToken.contract,
           function: "approve"
         },
-        (chainId) => approveToken(fromToken.contract, DEX_ROUTER, amount, chainId)
+        (sender) => approveToken(fromToken.contract, DEX_ROUTER, amount, sender)
       );
       const confirmed = approval.status === "success";
       toasts.update(id, {
@@ -347,6 +353,7 @@ export default function Swap() {
         message: txFailureMessage(e)
       });
     } finally {
+      context?.close();
       setBusy(false);
     }
   }
@@ -358,10 +365,26 @@ export default function Swap() {
       kind: "pending",
       title: `Swapping ${formatNumber(quote.amountIn)} ${fromToken.symbol} → ${toToken.symbol}`
     });
+    let context: TxContext | undefined;
     try {
+      const action = await captureTxContext(wallet.account);
+      context = action;
+      const [allowanceNow, currentFee] = await Promise.all([
+        readAllowance(action.client, fromToken.contract, action.expectedSender, DEX_ROUTER),
+        getTradeFeeBps(action.expectedSender, action.client),
+      ]);
+      if (fixedUnits(allowanceNow) < fixedUnits(quote.amountIn)) {
+        throw new Error("Token allowance changed. Review the approval and try again.");
+      }
+      const refreshed = await refreshSwapQuote(quote, action.client, currentFee);
+      if (!refreshed || refreshed.amountIn !== quote.amountIn || fixedUnits(refreshed.amountOut) < fixedUnits(minOut)) {
+        invalidatePairCache();
+        setReloadKey((k) => k + 1);
+        throw new Error("The pool moved beyond your slippage limit. Review the updated quote.");
+      }
       const request = {
         quote,
-        recipient: wallet.account,
+        recipient: action.expectedSender,
         slippageBps: settings.slippageBps,
         deadline: deadlineFromNow(settings.deadlineMin),
         feeOnTransferTokens: feeOnTransferTokens(),
@@ -369,12 +392,13 @@ export default function Swap() {
       };
       const fn = planXianDexV2ExactInSwap(request).call.function;
       const result = await track(
+        action,
         {
           label: `Swap ${fromToken.symbol} → ${toToken.symbol}`,
           contract: DEX_ROUTER,
           function: fn
         },
-        (chainId) => swap(request, chainId)
+        (sender) => swap(request, sender)
       );
       const confirmed = result.status === "success";
       toasts.update(id, {
@@ -393,6 +417,7 @@ export default function Swap() {
         message: txFailureMessage(e)
       });
     } finally {
+      context?.close();
       setBusy(false);
     }
   }

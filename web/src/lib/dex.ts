@@ -35,35 +35,29 @@ export async function getPairCount(): Promise<number> {
   return toNumber(v);
 }
 
-export async function getPairId(tokenA: string, tokenB: string): Promise<number | null> {
+export async function getPairId(tokenA: string, tokenB: string, client = getClient()): Promise<number | null> {
   const [a, b] = tokenA < tokenB ? [tokenA, tokenB] : [tokenB, tokenA];
-  const client = getClient();
   const v = await client.getState(DEX_PAIRS, "toks_to_pair", [a, b]);
   if (v == null) return null;
   const n = toNumber(v);
   return n > 0 ? n : null;
 }
 
-export async function getPair(id: number): Promise<PairInfo | null> {
-  const client = getClient();
-  const [token0, token1, reserve0, reserve1, totalSupply, blockTimestampLast, creationTime] =
-    await Promise.all([
-      client.getState(DEX_PAIRS, "pairs", [String(id), "token0"]),
-      client.getState(DEX_PAIRS, "pairs", [String(id), "token1"]),
-      client.getState(DEX_PAIRS, "pairs", [String(id), "reserve0"]),
-      client.getState(DEX_PAIRS, "pairs", [String(id), "reserve1"]),
-      client.getState(DEX_PAIRS, "pairs", [String(id), "totalSupply"]),
-      client.getState(DEX_PAIRS, "pairs", [String(id), "blockTimestampLast"]),
-      client.getState(DEX_PAIRS, "pairs", [String(id), "creationTime"])
-    ]);
-  if (token0 == null || token1 == null) return null;
-  const [info0, info1] = await Promise.all([getTokenInfo(String(token0)), getTokenInfo(String(token1))]);
+export async function getPair(id: number, client = getClient()): Promise<PairInfo | null> {
+  const snapshot = await client.contract(DEX_PAIRS).call("getPoolSnapshot", { pair: id });
+  if (snapshot == null) return null;
+  const { token0, token1, reserve0, reserve1, totalSupply, blockTimestampLast, creationTime } =
+    snapshot as Record<string, unknown>;
+  if (typeof token0 !== "string" || typeof token1 !== "string") {
+    throw new Error(`Invalid snapshot for pool ${id}`);
+  }
+  const [info0, info1] = await Promise.all([getTokenInfo(token0), getTokenInfo(token1)]);
   return {
     id,
     precision0: info0.precision,
     precision1: info1.precision,
-    token0: String(token0),
-    token1: String(token1),
+    token0,
+    token1,
     reserve0: chainAmount(reserve0),
     reserve1: chainAmount(reserve1),
     totalSupply: chainAmount(totalSupply),
@@ -87,8 +81,7 @@ async function readPairIndex(): Promise<{ pairs: PairInfo[]; complete: boolean }
 // Each pair binds its own LP token contract (con_lp_token template). LP holder
 // balances and approvals live in that token contract, NOT in con_pairs — the
 // pair only records the token's name under pairs[id, "lpToken"].
-export async function getLpTokenName(pairId: number): Promise<string | null> {
-  const client = getClient();
+export async function getLpTokenName(pairId: number, client = getClient()): Promise<string | null> {
   const v = await client.getState(DEX_PAIRS, "pairs", [String(pairId), "lpToken"]);
   if (v == null || v === 0) return null;
   return String(v);
@@ -119,19 +112,7 @@ export async function getLpBalanceSnapshot(
   };
 }
 
-export async function getLpAllowance(
-  pairId: number,
-  owner: string,
-  spender: string
-): Promise<string> {
-  const lpToken = await getLpTokenName(pairId);
-  if (!lpToken) return "0";
-  const v = await getClient().getState(lpToken, "approvals", [owner, spender]);
-  return chainAmount(v);
-}
-
-export async function getTradeFeeBps(account: string): Promise<number> {
-  const client = getClient();
+export async function getTradeFeeBps(account: string, client = getClient()): Promise<number> {
   try {
     const v = await client.call({
       sender: account,
@@ -211,6 +192,21 @@ export async function quoteSwap(
   });
 }
 
+export async function refreshSwapQuote(
+  quote: QuoteResult, client: ReturnType<typeof getClient>, feeBps: number
+): Promise<QuoteResult | null> {
+  const pools = await Promise.all(quote.path.map((id) => getPair(id, client)));
+  if (pools.some((pool) => pool === null)) return null;
+  return selectBestXianDexV2ExactInRoute({
+    pairs: pools.filter((pool): pool is PairInfo => pool !== null),
+    fromToken: quote.hops[0]!.fromToken,
+    toToken: quote.hops.at(-1)!.toToken,
+    amountIn: quote.amountIn,
+    feeBps,
+    maxHops: quote.path.length
+  });
+}
+
 // ── Tx helpers ─────────────────────────────────────────────────
 
 export { deadlineFromNow };
@@ -220,9 +216,9 @@ export async function approveToken(
   token: string,
   spender: string,
   amount: string,
-  chainId: string
+  sender: DexSender
 ): Promise<SendCallResult> {
-  return sendCall({ ...planXianDexV2TokenApproval({ token, spender, amount }), chainId });
+  return sendCall({ ...planXianDexV2TokenApproval({ token, spender, amount }), ...sender });
 }
 
 /** The simulated chi of the call; the wallet supplies it plus a 2-chi margin. */
@@ -245,9 +241,11 @@ export async function estimateChiFor(
   }
 }
 
-export async function swap(args: XianDexV2SwapPlanRequest, chainId: string): Promise<SendCallResult> {
-  return sendCall({ ...planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER }).call, chainId });
+export async function swap(args: XianDexV2SwapPlanRequest, sender: DexSender): Promise<SendCallResult> {
+  return sendCall({ ...planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER }).call, ...sender });
 }
+
+type DexSender = { chainId: string; expectedSender: string };
 
 export interface AddLiquidityArgs {
   tokenA: string;
@@ -260,9 +258,9 @@ export interface AddLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function addLiquidity(args: AddLiquidityArgs, chainId: string): Promise<SendCallResult> {
+export async function addLiquidity(args: AddLiquidityArgs, sender: DexSender): Promise<SendCallResult> {
   return sendCall({
-    chainId,
+    ...sender,
     contract: DEX_ROUTER,
     function: "addLiquidity",
     kwargs: {
@@ -288,9 +286,9 @@ export interface RemoveLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function removeLiquidity(args: RemoveLiquidityArgs, chainId: string): Promise<SendCallResult> {
+export async function removeLiquidity(args: RemoveLiquidityArgs, sender: DexSender): Promise<SendCallResult> {
   return sendCall({
-    chainId,
+    ...sender,
     contract: DEX_ROUTER,
     function: "removeLiquidity",
     kwargs: {
@@ -303,17 +301,4 @@ export async function removeLiquidity(args: RemoveLiquidityArgs, chainId: string
       deadline: args.deadline
     }
   });
-}
-
-export async function approveLp(
-  pairId: number,
-  spender: string,
-  amount: string,
-  chainId: string
-): Promise<SendCallResult> {
-  const lpToken = await getLpTokenName(pairId);
-  if (!lpToken) {
-    throw new Error(`No LP token bound to pair ${pairId}`);
-  }
-  return approveToken(lpToken, spender, amount, chainId);
 }

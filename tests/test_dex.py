@@ -319,6 +319,19 @@ class TestDexRouter(unittest.TestCase):
         )
         return token, pair, lp_token, added[2]
 
+    def test_pool_snapshot_keeps_reserves_and_lp_supply_together(self):
+        _, pair, _, _ = self.bootstrap_integer_pair()
+        snapshot = self.pairs.getPoolSnapshot(pair=pair)
+        reserve0, reserve1, timestamp = self.pairs.getReserves(pair=pair)
+        self.assertEqual((snapshot["token0"], snapshot["token1"]), ("con_integer", "currency"))
+        self.assertEqual(
+            (snapshot["reserve0"], snapshot["reserve1"], snapshot["blockTimestampLast"]),
+            (reserve0, reserve1, timestamp),
+        )
+        self.assertEqual(snapshot["totalSupply"], 1000)
+        self.assertIsNotNone(snapshot["creationTime"])
+        self.assertIsNone(self.pairs.getPoolSnapshot(pair=pair + 1))
+
     def test_all_swap_routes_preserve_fractional_minimum_for_integer_output(self):
         token, pair, _, _ = self.bootstrap_integer_pair()
         bridge, _, _ = self.create_pair("con_plain_mid", "currency")

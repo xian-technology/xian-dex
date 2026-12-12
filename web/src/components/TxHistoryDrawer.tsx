@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, Loader2, X, Trash2, ExternalLink } from "lucide-react";
-import { useTxHistory } from "../hooks/useTxHistory";
-import { clearTxs, type TxStatus } from "../lib/txHistory";
+import type { TxRecord, TxStatus } from "../lib/txHistory";
 import { formatAge, copyToClipboard, shortAddress } from "../lib/format";
 import { useModalBehavior } from "../hooks/useModalBehavior";
 
 interface Props {
   open: boolean;
   onClose(): void;
+  onClear?: () => void;
+  records: TxRecord[];
 }
 
 function statusIcon(status: TxStatus) {
@@ -21,8 +22,7 @@ function statusIcon(status: TxStatus) {
   }
 }
 
-export function TxHistoryDrawer({ open, onClose }: Props) {
-  const records = useTxHistory();
+export function TxHistoryDrawer({ open, onClose, onClear, records }: Props) {
   const [tick, setTick] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
   useModalBehavior(open, onClose);
@@ -53,7 +53,7 @@ export function TxHistoryDrawer({ open, onClose }: Props) {
                 className="icon-btn"
                 title="Clear all"
                 onClick={() => {
-                  if (confirm("Clear transaction history?")) clearTxs();
+                  if (confirm("Clear transaction history?")) onClear?.();
                 }}
               >
                 <Trash2 size={14} />

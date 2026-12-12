@@ -43,6 +43,16 @@ export function proportionalAmount(
   }
 }
 
+export function liquidityDepositAmounts(
+  desiredA: string, desiredB: string, reserveA: string, reserveB: string,
+  precisionA?: number | null, precisionB?: number | null
+): [string, string] {
+  if (fixedUnits(reserveA) === 0n && fixedUnits(reserveB) === 0n) return [desiredA, desiredB];
+  const optimalB = proportionalAmount(desiredA, reserveB, reserveA, precisionB);
+  if (optimalB !== null && fixedUnits(optimalB) <= fixedUnits(desiredB)) return [desiredA, optimalB];
+  return [proportionalAmount(desiredB, reserveA, reserveB, precisionA) ?? "0", desiredB];
+}
+
 /** Rates may exceed the VM amount range, so keep the integer part unbounded for display. */
 export function displayRate(output: string, input: string): string {
   const out = fixedUnits(output);

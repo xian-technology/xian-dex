@@ -6,12 +6,16 @@ import { useWallet } from "../hooks/useWallet";
 import { useTxHistory } from "../hooks/useTxHistory";
 import { useChainCheck } from "../hooks/useChainCheck";
 import { shortAddress, copyToClipboard } from "../lib/format";
+import { clearTxs } from "../lib/txHistory";
 import { TxHistoryDrawer } from "./TxHistoryDrawer";
 
 export function Header() {
   const wallet = useWallet();
-  const txs = useTxHistory();
   const chain = useChainCheck();
+  const historyScope = wallet.account && chain.rpcChainId && !chain.mismatch
+    ? { chainId: chain.rpcChainId, expectedSender: wallet.account }
+    : null;
+  const txs = useTxHistory(historyScope);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const pendingCount = txs.filter((t) => t.status === "pending").length;
@@ -94,7 +98,7 @@ export function Header() {
         </button>
       </div>
 
-      <TxHistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <TxHistoryDrawer records={txs} onClear={historyScope ? () => clearTxs(historyScope) : undefined} open={historyOpen} onClose={() => setHistoryOpen(false)} />
     </header>
   );
 }

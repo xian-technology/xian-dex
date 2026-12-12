@@ -2,14 +2,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getTx = vi.hoisted(() => vi.fn());
 const waitForTx = vi.hoisted(() => vi.fn());
+const walletEvents = vi.hoisted(() => ({
+  accounts: vi.fn<(handler: (accounts: string[]) => void) => () => void>(),
+  chain: vi.fn<(handler: (chainId: string) => void) => () => void>(),
+  info: vi.fn(),
+}));
+vi.mock("./wallet", () => ({
+  onAccountsChanged: walletEvents.accounts, onChainChanged: walletEvents.chain, getWalletInfo: walletEvents.info,
+}));
 vi.mock("./xian", () => ({
+  getRpcEpoch: () => 1,
   getClient: () => ({ getTx, waitForTx, getChainId: async () => "xian-local" })
 }));
 
 import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
 import { TxNotFoundError, TxTimeoutError } from "@xian-tech/client";
-import { addTx, listTxs, reconcilePendingTxs, track } from "./txHistory";
+import { addTx, clearTxs, listTxs, reconcilePendingTxs, track } from "./txHistory";
+import { getClient } from "./xian";
+import { captureTxContext } from "./txContext";
 import type { SendCallResult } from "./wallet";
+
+const scope = { chainId: "xian-local", expectedSender: "alice" };
+const context = { ...scope, client: getClient(), assertCurrent: async () => {}, close: () => {} };
 
 const STALE_MS = 10 * 60 * 1000;
 const meta = { label: "Swap", contract: "con_dex", function: "swap" };
@@ -32,13 +46,13 @@ const NOW = Date.UTC(2026, 10, 13, 12, 0, 0);
 
 function pending(txHash: string | undefined, ageMs: number) {
   vi.setSystemTime(NOW - ageMs);
-  const record = addTx({ ...meta, status: "pending", txHash });
+  const record = addTx(scope, { ...meta, status: "pending", txHash });
   vi.setSystemTime(NOW);
   return record;
 }
 
 function statusOf(id: string) {
-  const record = listTxs().find((tx) => tx.id === id);
+  const record = listTxs(scope).find((tx) => tx.id === id);
   return record && { status: record.status, message: record.message };
 }
 
@@ -47,6 +61,25 @@ describe("reconcilePendingTxs", () => {
     vi.stubGlobal("localStorage", memoryStorage());
     vi.useFakeTimers({ toFake: ["Date"] });
     getTx.mockReset();
+  });
+
+  it("isolates history, clears and receipt lookups by chain and account", async () => {
+    const otherAccount = { ...scope, expectedSender: "bob" };
+    const otherChain = { ...scope, chainId: "other-chain" };
+    const alice = pending("ALICE", 0);
+    addTx(otherAccount, { ...meta, status: "pending", txHash: "BOB" });
+    addTx(otherChain, { ...meta, status: "pending", txHash: "OTHER" });
+
+    getTx.mockResolvedValue({ txHash: "ALICE", success: true });
+    await reconcilePendingTxs(otherChain, context.client);
+    expect(getTx).not.toHaveBeenCalled();
+    await reconcilePendingTxs(scope, context.client);
+    expect(getTx).toHaveBeenCalledExactlyOnceWith("ALICE");
+    expect(listTxs(scope)).toMatchObject([{ id: alice.id, status: "success" }]);
+    expect(listTxs(otherAccount)).toMatchObject([{ txHash: "BOB", status: "pending" }]);
+    clearTxs(scope);
+    expect(listTxs(scope)).toEqual([]);
+    expect(listTxs(otherChain)).toMatchObject([{ txHash: "OTHER", status: "pending" }]);
   });
 
   it("settles pending records from their receipts", async () => {
@@ -61,7 +94,7 @@ describe("reconcilePendingTxs", () => {
         : { success: false, txHash: hash, message: messages[hash] }
     );
 
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
 
     expect(statusOf(ok.id)).toEqual({ status: "success", message: undefined });
     expect(statusOf(outOfChi.id)).toEqual({ status: "failed", message: OUT_OF_CHI_MESSAGE });
@@ -73,7 +106,7 @@ describe("reconcilePendingTxs", () => {
     const only = pending("OK", 0);
     getTx.mockResolvedValue({ success: true, txHash: "OK" });
 
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
 
     expect(statusOf(only.id)?.status).toBe("success");
   });
@@ -88,7 +121,7 @@ describe("reconcilePendingTxs", () => {
       throw new TxNotFoundError(`tx (${hash}) not found`);
     });
 
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
 
     expect(statusOf(freshMissing.id)?.status).toBe("pending");
     expect(statusOf(freshNoHash.id)?.status).toBe("pending");
@@ -105,7 +138,7 @@ describe("reconcilePendingTxs", () => {
       throw new TxNotFoundError(`tx (${hash}) not found`);
     });
 
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
     expect(statusOf(missing.id)?.status).toBe("pending");
     expect(statusOf(offline.id)?.status).toBe("pending");
 
@@ -115,7 +148,7 @@ describe("reconcilePendingTxs", () => {
       message: hash === "OFFLINE" ? "Swap expired" : undefined
     }));
 
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
     expect(statusOf(missing.id)).toEqual({ status: "success", message: undefined });
     expect(statusOf(offline.id)).toEqual({ status: "failed", message: "Swap expired" });
   });
@@ -126,11 +159,11 @@ describe("reconcilePendingTxs", () => {
     getTx.mockResolvedValueOnce({ success: true, txHash: "C0DE" });
     getTx.mockResolvedValueOnce({ success: true, txHash: "AABB" });
 
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
     expect(statusOf(record.id)?.status).toBe("pending");
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
     expect(statusOf(record.id)?.status).toBe("pending");
-    await reconcilePendingTxs();
+    await reconcilePendingTxs(scope, context.client);
     expect(statusOf(record.id)?.status).toBe("success");
   });
 });
@@ -141,75 +174,105 @@ describe("track", () => {
     waitForTx.mockReset().mockRejectedValue(new TxTimeoutError("receipt not yet available"));
   });
 
+  it("stops a dependent call after the wallet switches away and back", async () => {
+    const unsubscribe = vi.fn();
+    walletEvents.accounts.mockReturnValue(unsubscribe);
+    walletEvents.chain.mockReturnValue(unsubscribe);
+    walletEvents.info.mockResolvedValue({
+      connected: true, accounts: ["alice"], chainId: "xian-local",
+    });
+    const action = await captureTxContext("alice");
+    const submit = vi.fn();
+    try {
+      const notify = walletEvents.accounts.mock.lastCall![0];
+      notify(["bob"]);
+      notify(["alice"]);
+      await expect(track(action, meta, submit)).rejects.toThrow("confirmed approvals remain in effect");
+      expect(submit).not.toHaveBeenCalled();
+    } finally {
+      action.close();
+    }
+    expect(unsubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not submit a dependent call if the captured wallet context changed", async () => {
+    const submit = vi.fn();
+    const switched = { ...context, assertCurrent: async () => { throw new Error("account changed"); } };
+
+    await expect(track(switched, meta, submit)).rejects.toThrow("account changed");
+    expect(submit).not.toHaveBeenCalled();
+    expect(listTxs(scope)).toEqual([]);
+  });
+
   it("journals the admitted hash before waiting for a receipt on the same configured chain", async () => {
     let recordBeforeLookup;
     waitForTx.mockImplementationOnce(async () => {
-      recordBeforeLookup = listTxs()[0];
+      recordBeforeLookup = listTxs(scope)[0];
       throw new TxTimeoutError("receipt not yet available");
     });
     const submit = vi.fn(async () => ({
       submitted: true, admission: "accepted", finalized: false, txHash: "WAIT"
     }) satisfies SendCallResult);
 
-    await expect(track(meta, submit)).resolves.toMatchObject({ status: "pending", txHash: "WAIT" });
-    expect(submit).toHaveBeenCalledExactlyOnceWith("xian-local");
+    await expect(track(context, meta, submit)).resolves.toMatchObject({ status: "pending", txHash: "WAIT" });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(scope);
     expect(waitForTx).toHaveBeenCalledExactlyOnceWith("WAIT");
     expect(recordBeforeLookup).toMatchObject({ status: "pending", txHash: "WAIT" });
-    expect(listTxs()[0]).toMatchObject({ status: "pending", txHash: "WAIT" });
+    expect(listTxs(scope)[0]).toMatchObject({ status: "pending", txHash: "WAIT" });
   });
 
   it("returns committed success before a dependent action can proceed", async () => {
     waitForTx.mockResolvedValueOnce({ success: true, txHash: "DONE" });
-    await expect(track(meta, async () => ({
+    await expect(track(context, meta, async () => ({
       submitted: true, admission: "accepted", finalized: false, txHash: "DONE"
     }))).resolves.toMatchObject({ status: "success", txHash: "DONE" });
-    expect(listTxs()[0]).toMatchObject({ status: "success", txHash: "DONE" });
+    expect(listTxs(scope)[0]).toMatchObject({ status: "success", txHash: "DONE" });
   });
 
   it("reports a structured execution failure from the matching committed receipt", async () => {
     waitForTx.mockResolvedValueOnce({
       success: false, txHash: "DONE", message: { result: "AssertionError('Swap expired')" }
     });
-    await expect(track(meta, async () => ({
+    await expect(track(context, meta, async () => ({
       submitted: true, admission: "accepted", finalized: false, txHash: "DONE"
     }))).rejects.toThrow("AssertionError('Swap expired')");
-    expect(listTxs()[0]).toMatchObject({
+    expect(listTxs(scope)[0]).toMatchObject({
       status: "failed", txHash: "DONE", message: "AssertionError('Swap expired')"
     });
   });
 
   it("keeps receipts without execution evidence pending and records a later success", async () => {
-    await expect(track(meta, async () => ({
+    await expect(track(context, meta, async () => ({
       submitted: true, admission: "accepted", finalized: true, txHash: "PENDING",
     }))).resolves.toMatchObject({ status: "pending", txHash: "PENDING" });
-    expect(listTxs()[0]).toMatchObject({ status: "pending", txHash: "PENDING" });
-    await track(meta, async () => ({ submitted: true, admission: "unknown", finalized: true,
-      txHash: "OK", receipt: { success: true } }));
-    expect(listTxs()[0]).toMatchObject({ status: "success", txHash: "OK" });
+    expect(listTxs(scope)[0]).toMatchObject({ status: "pending", txHash: "PENDING" });
+    await track(context, meta, async () => ({ submitted: true, admission: "unknown", finalized: true,
+      txHash: "OK", receipt: { success: true, txHash: "OK" } }));
+    expect(listTxs(scope)[0]).toMatchObject({ status: "success", txHash: "OK" });
   });
 
-  it("uses execution evidence only from a finalized result", async () => {
-    await expect(track(meta, async () => ({ submitted: true, admission: "unknown", finalized: false,
-      txHash: "WAIT", receipt: { success: true } }))).resolves.toMatchObject({ status: "pending" });
-    await expect(track(meta, async () => ({ submitted: false, admission: "rejected", finalized: true,
-      txHash: "COMMITTED", receipt: { success: true } }))).resolves.toMatchObject({ status: "success" });
+  it("requires a matching receipt to report execution", async () => {
+    await expect(track(context, meta, async () => ({ submitted: true, admission: "unknown", finalized: false,
+      txHash: "WAIT", receipt: { success: true, txHash: "SOMEONE_ELSE" } }))).resolves.toMatchObject({ status: "pending" });
+    await expect(track(context, meta, async () => ({ submitted: false, admission: "rejected", finalized: true,
+      txHash: "REJECTED", receipt: { success: true, txHash: "UNRELATED" } }))).rejects.toThrow();
   });
 
   it.each([
     { submitted: true, admission: "rejected", finalized: false, message: "Nonce too low" },
     { submitted: false, admission: "unknown", finalized: false, message: "Mempool full" },
-    { submitted: true, admission: "unknown", finalized: true, receipt: { success: false, message: "Nonce too low" } },
+    { submitted: true, admission: "unknown", finalized: true, receipt: { success: false, txHash: "FAILED", message: "Nonce too low" } },
   ] satisfies SendCallResult[])("fails definite refusals and reverted executions (%j)", async (result) => {
-    await expect(track(meta, async () => ({ ...result, txHash: "FAILED" }))).rejects.toThrow(/Nonce too low|Mempool full/);
-    expect(listTxs()[0]).toMatchObject({ status: "failed", txHash: "FAILED" });
+    await expect(track(context, meta, async () => ({ ...result, txHash: "FAILED" }))).rejects.toThrow(/Nonce too low|Mempool full/);
+    expect(listTxs(scope)[0]).toMatchObject({ status: "failed", txHash: "FAILED" });
   });
 
   it("records a rejected call with the failure message", async () => {
     await expect(
-      track(meta, async () => {
+      track(context, meta, async () => {
         throw new Error("'Out of chi.'");
       })
     ).rejects.toThrow("Out of chi");
-    expect(listTxs()[0]).toMatchObject({ status: "failed", message: OUT_OF_CHI_MESSAGE });
+    expect(listTxs(scope)[0]).toMatchObject({ status: "failed", message: OUT_OF_CHI_MESSAGE });
   });
 });

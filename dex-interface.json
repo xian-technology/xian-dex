@@ -46,7 +46,7 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "source_sha256": "bb334a86e7e04365aa1331406a2ac14b73b1d3a28b3cca89bdf876354c7f5c92",
+      "source_sha256": "2d99c2ba1a5f613d489f4a92baa68bc80c8bdf87dba04111c419e09751bd7554",
       "deploy_default": true,
       "description": "Pair factory, reserve accounting, pair swaps, and LP-token binding.",
       "functions": [
@@ -122,6 +122,13 @@
           "interaction": "read",
           "arguments": [{"name": "pair", "type": "int", "required": true}],
           "returns": "tuple<decimal,decimal,datetime.datetime>",
+          "safety": []
+        },
+        {
+          "name": "getPoolSnapshot",
+          "interaction": "read",
+          "arguments": [{"name": "pair", "type": "int", "required": true}],
+          "returns": "dict|null",
           "safety": []
         },
         {

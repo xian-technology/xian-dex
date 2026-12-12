@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SendCallResult } from "./wallet";
 
 const CHAIN_ID = "xian-local";
+const sender = { chainId: CHAIN_ID, expectedSender: "a".repeat(64) };
 const sendCall = vi.hoisted(() => vi.fn<() => Promise<SendCallResult>>(async () => ({
-  submitted: true, admission: "accepted", finalized: true, txHash: "DEX123", receipt: { success: true },
+  submitted: true, admission: "accepted", finalized: true, txHash: "DEX123", receipt: { success: true, txHash: "DEX123" },
 })));
 const getState = vi.hoisted(() => vi.fn(
   async (contract?: string, key?: string, args?: string[]) => {
@@ -16,10 +17,11 @@ const getState = vi.hoisted(() => vi.fn(
 
 vi.mock("./wallet", () => ({ sendCall }));
 const estimateChi = vi.hoisted(() => vi.fn(async () => ({ estimated: 1_000, simulation: {} })));
+const readPool = vi.hoisted(() => vi.fn<(method: string, kwargs: { pair: number }) => Promise<unknown>>());
 const getRpcEpoch = vi.hoisted(() => vi.fn(() => 0));
 
 vi.mock("./xian", () => ({
-  getClient: () => ({ getState, estimateChi, getChainId: async () => CHAIN_ID }),
+  getClient: () => ({ getState, estimateChi, contract: () => ({ call: readPool }), getChainId: async () => CHAIN_ID }),
   getRpcEpoch
 }));
 vi.mock("./tokens", () => ({ getTokenInfo: async () => ({ precision: 8 }) }));
@@ -27,22 +29,24 @@ vi.mock("./tokens", () => ({ getTokenInfo: async () => ({ precision: 8 }) }));
 import { DEX_ROUTER } from "./constants";
 import {
   addLiquidity,
-  approveLp,
   approveToken,
   deadlineFromNow,
   estimateChiFor,
   getLpBalanceSnapshot,
+  getPair,
   invalidatePairCache,
   quoteSwap,
   removeLiquidity,
   swap
 } from "./dex";
 import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
+import { getClient } from "./xian";
 import { track } from "./txHistory";
 
 describe("DEX transaction helpers", () => {
   beforeEach(() => {
     sendCall.mockClear();
+    readPool.mockReset();
     getState.mockReset();
     getState.mockResolvedValue(null);
     getRpcEpoch.mockReturnValue(0);
@@ -50,10 +54,10 @@ describe("DEX transaction helpers", () => {
   });
 
   it("builds token approval calls", async () => {
-    await approveToken("currency", DEX_ROUTER, "25", CHAIN_ID);
+    await approveToken("currency", DEX_ROUTER, "25", sender);
 
     expect(sendCall).toHaveBeenCalledWith({
-      chainId: CHAIN_ID,
+      ...sender,
       contract: "currency",
       function: "approve",
       kwargs: { amount: { __fixed__: "25" }, to: DEX_ROUTER }
@@ -89,10 +93,10 @@ describe("DEX transaction helpers", () => {
       slippageBps: 100,
       deadline,
       supportingFeeOnTransfer: true
-    }, CHAIN_ID);
+    }, sender);
 
     expect(sendCall).toHaveBeenCalledWith({
-      chainId: CHAIN_ID,
+      ...sender,
       contract: DEX_ROUTER,
       function: "swapExactTokensForTokensSupportingFeeOnTransferTokens",
       kwargs: {
@@ -118,10 +122,10 @@ describe("DEX transaction helpers", () => {
       amountBMin: "528.77500997585",
       to: "b".repeat(64),
       deadline
-    }, CHAIN_ID);
+    }, sender);
 
     expect(sendCall).toHaveBeenCalledWith({
-      chainId: CHAIN_ID,
+      ...sender,
       contract: DEX_ROUTER,
       function: "addLiquidity",
       kwargs: {
@@ -148,10 +152,10 @@ describe("DEX transaction helpers", () => {
       amountBMin: "106.5",
       to: "b".repeat(64),
       deadline
-    }, CHAIN_ID);
+    }, sender);
 
     expect(sendCall).toHaveBeenCalledWith({
-      chainId: CHAIN_ID,
+      ...sender,
       contract: DEX_ROUTER,
       function: "removeLiquidity",
       kwargs: {
@@ -172,14 +176,8 @@ describe("DEX transaction helpers", () => {
       "2": { token0: "b", token1: "c", reserve0: 1_000, reserve1: 2_000 },
       "3": { token0: "a", token1: "c", reserve0: 1_000, reserve1: 1_500 }
     } as const;
-    getState.mockImplementation(async (_contract, key, args) => {
-      if (key === "pairs_num") return 3;
-      if (key !== "pairs" || !args) return null;
-      const pair = pairState[args[0] as keyof typeof pairState];
-      if (!pair) return null;
-      const field = args[1] as keyof typeof pair;
-      return pair[field] ?? null;
-    });
+    getState.mockResolvedValue(3);
+    readPool.mockImplementation(async (_method, { pair }) => pairState[String(pair) as keyof typeof pairState] ?? null);
 
     const quote = await quoteSwap("a", "c", "100", 30);
 
@@ -191,31 +189,21 @@ describe("DEX transaction helpers", () => {
   it.each(["manual refresh", "RPC switch"])(
     "keeps the current swap quote when an older pair read completes after %s",
     async (change) => {
-      let finishOldRead!: (value: number) => void;
-      const oldReserve = new Promise<number>((resolve) => { finishOldRead = resolve; });
-      getState.mockImplementation(async (_contract, key, args) => {
-        if (key === "pairs_num") return 1;
-        const values: Record<string, string | number | Promise<number>> = {
-          token0: "a", token1: "b", reserve0: 1_000, reserve1: 2_000
-        };
-        return values[args?.[1] ?? ""] ?? null;
-      });
-      getState
-        .mockResolvedValueOnce(1)
-        .mockResolvedValueOnce("a")
-        .mockResolvedValueOnce("b")
-        .mockResolvedValueOnce(1_000)
-        .mockReturnValueOnce(oldReserve);
+      const pool = { token0: "a", token1: "b", reserve0: 1_000 };
+      let finishOldRead!: (value: object) => void;
+      const previousSnapshot = new Promise<object>((resolve) => { finishOldRead = resolve; });
+      getState.mockResolvedValue(1);
+      readPool.mockResolvedValue({ ...pool, reserve1: 2_000 }).mockReturnValueOnce(previousSnapshot);
       const previous = quoteSwap("a", "b", "100", 30);
       await vi.waitFor(() => {
-        expect(getState).toHaveBeenCalledWith("con_pairs", "pairs", ["1", "reserve1"]);
+        expect(readPool).toHaveBeenCalledWith("getPoolSnapshot", { pair: 1 });
       });
 
       if (change === "RPC switch") getRpcEpoch.mockReturnValue(1);
       else invalidatePairCache();
 
       const current = await quoteSwap("a", "b", "100", 30);
-      finishOldRead(1_000);
+      finishOldRead({ ...pool, reserve1: 1_000 });
       const old = await previous;
       expect(current?.amountOut).toBe("181.32217877");
       expect(old?.amountOut).toBe("90.66108938");
@@ -232,38 +220,24 @@ describe("DEX transaction helpers", () => {
   });
 
   it("retries a transient failure reading an individual pair", async () => {
-    let failed = false;
-    getState.mockImplementation(async (_contract, key, args) => {
-      if (key === "pairs_num") return 1;
-      const field = args?.[1] ?? "";
-      if (field === "token0" && !failed) {
-        failed = true;
-        throw new Error("offline");
-      }
-      const values: Record<string, string | number> = {
-        token0: "a", token1: "b", reserve0: 1_000, reserve1: 1_000
-      };
-      return values[field] ?? null;
-    });
+    getState.mockResolvedValue(1);
+    readPool.mockResolvedValue({
+      token0: "a", token1: "b", reserve0: 1_000, reserve1: 1_000
+    }).mockRejectedValueOnce(new Error("offline"));
 
     await expect(quoteSwap("a", "b", "100", 30)).resolves.toBeNull();
     await expect(quoteSwap("a", "b", "100", 30)).resolves.toMatchObject({ path: [1] });
   });
 
-  it("approves the router on the pair's bound LP token contract", async () => {
-    // approveLp must resolve the pair's LP token (pairs[id, "lpToken"]) and call
-    // approve on THAT token contract — not a nonexistent con_pairs.liqApprove.
-    getState.mockResolvedValueOnce("con_lp_pair_7");
-
-    await approveLp(7, DEX_ROUTER, "100", CHAIN_ID);
-
-    expect(getState).toHaveBeenCalledWith("con_pairs", "pairs", ["7", "lpToken"]);
-    expect(sendCall).toHaveBeenCalledWith({
-      chainId: CHAIN_ID,
-      contract: "con_lp_pair_7",
-      function: "approve",
-      kwargs: { amount: { __fixed__: "100" }, to: DEX_ROUTER }
+  it("reads reserves and supply together from one committed pool view", async () => {
+    readPool.mockResolvedValue({
+      token0: "currency", token1: "other", reserve0: { __fixed__: "12.5" },
+      reserve1: { __fixed__: "24" }, totalSupply: { __fixed__: "3.25" },
     });
+
+    await expect(getPair(7)).resolves.toMatchObject({ reserve0: "12.5", reserve1: "24", totalSupply: "3.25" });
+    expect(readPool).toHaveBeenCalledExactlyOnceWith("getPoolSnapshot", { pair: 7 });
+    expect(getState).not.toHaveBeenCalled();
   });
 
   it("preserves the chain's exact LP balance for Max removal", async () => {
@@ -285,11 +259,6 @@ describe("DEX transaction helpers", () => {
     );
   });
 
-  it("throws when the pair has no bound LP token", async () => {
-    getState.mockResolvedValueOnce(null);
-    await expect(approveLp(99, DEX_ROUTER, "100", CHAIN_ID)).rejects.toThrow("No LP token");
-    expect(sendCall).not.toHaveBeenCalled();
-  });
 });
 
 describe("chi estimate", () => {
@@ -320,8 +289,9 @@ describe("executed but failed transactions", () => {
     deadline: deadlineFromNow(15)
   };
   const removeAndTrack = () => track(
+    { ...sender, client: getClient(), assertCurrent: async () => {}, close: () => {} },
     { label: "Remove liquidity", contract: DEX_ROUTER, function: "removeLiquidity" },
-    (chainId) => removeLiquidity(request, chainId),
+    (scope) => removeLiquidity(request, scope),
   );
 
   it("reject with the receipt message instead of reporting success", async () => {
@@ -330,7 +300,7 @@ describe("executed but failed transactions", () => {
       submitted: true,
       admission: "unknown",
       finalized: true,
-      receipt: { success: false, message: "AssertionError('Insufficient liquidity')" }
+      receipt: { success: false, txHash: "DEX123", message: "AssertionError('Insufficient liquidity')" }
     });
     await expect(removeAndTrack()).rejects.toThrow("AssertionError('Insufficient liquidity')");
   });
@@ -341,7 +311,7 @@ describe("executed but failed transactions", () => {
       submitted: true,
       admission: "unknown",
       finalized: true,
-      receipt: { success: false, message: "" }
+      receipt: { success: false, txHash: "DEX123", message: "" }
     });
     await expect(removeAndTrack()).rejects.toThrow("Transaction failed");
   });
@@ -352,7 +322,7 @@ describe("executed but failed transactions", () => {
       submitted: true,
       admission: "unknown",
       finalized: true,
-      receipt: { success: false, message: "'Out of chi.'" }
+      receipt: { success: false, txHash: "DEX123", message: "'Out of chi.'" }
     });
     await expect(removeAndTrack()).rejects.toThrow(OUT_OF_CHI_MESSAGE);
   });

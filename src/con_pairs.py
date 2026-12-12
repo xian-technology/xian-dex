@@ -426,6 +426,22 @@ def sync2(pair: int, amount0: decimal = 0.0, amount1: decimal = 0.0):
 @export
 def getReserves(pair: int):
 	return pairs[pair, "reserve0"], pairs[pair, "reserve1"], pairs[pair, "blockTimestampLast"]
+
+
+@export
+def getPoolSnapshot(pair: int):
+	token0 = pairs[pair, "token0"]
+	if not token0:
+		return None
+	return {
+		"token0": token0,
+		"token1": pairs[pair, "token1"],
+		"reserve0": pairs[pair, "reserve0"],
+		"reserve1": pairs[pair, "reserve1"],
+		"totalSupply": pairs[pair, "totalSupply"],
+		"blockTimestampLast": pairs[pair, "blockTimestampLast"],
+		"creationTime": pairs[pair, "creationTime"],
+	}
 	
 @export
 def getSurplus(pair: int):
