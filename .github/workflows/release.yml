@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-js
-          ref: 88dfe1339a78fab018ab4aa85c1798e21c40edef
+          ref: cf86420b462e705d090b896e4374e01371050e2c
           path: xian-js
 
       - name: Resolve pinned SDK compiler source

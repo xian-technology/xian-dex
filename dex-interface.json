@@ -2,13 +2,13 @@
   "schema": "xian.dex_interface.v1",
   "schema_version": 1,
   "name": "xian-dex",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Agent-oriented interface for the canonical Xian DEX contracts.",
   "bundle": {
     "path": "contract-bundle.json",
     "schema": "xian.contract_bundle.v1",
     "name": "xian-dex",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "type_system": {
     "source": "Xian Contracting Python annotations",
