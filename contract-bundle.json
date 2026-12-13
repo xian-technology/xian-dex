@@ -38,7 +38,7 @@
       "name": "con_lp_token",
       "role": "lp_token_template",
       "path": "src/con_lp_token.py",
-      "sha256": "262d343ca038efa7d4a089c258164e305232f66d2464a633aaf11affda0d2595",
+      "sha256": "074e221c77474912798b887978634758a811127f67de7b3f3abc1b3ec4a9c52e",
       "deploy_order": 100,
       "default_chi": 30000,
       "deploy_default": false

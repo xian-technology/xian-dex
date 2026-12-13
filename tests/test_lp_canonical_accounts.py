@@ -17,7 +17,7 @@ def token(tmp_path):
     return token
 
 
-@pytest.mark.parametrize("target", [LOWER.upper(), "aB" * 32])
+@pytest.mark.parametrize("target", [LOWER.upper(), "aB" * 32, " " + LOWER, LOWER + "\n"])
 @pytest.mark.parametrize("operation", ["transfer", "transfer_from", "mint", "approve"])
 def test_lp_token_rejects_noncanonical_recipient_atomically(token, operation, target):
     arguments = {"amount": 5, "to": target}
