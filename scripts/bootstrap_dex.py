@@ -131,11 +131,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--rpc-url",
-        default=_env_str(
-            "XIAN_DEX_BOOTSTRAP_RPC_URL",
-            "XIAN_NODE_URL",
-            default="http://127.0.0.1:26657",
-        ),
+        default=_env_str("XIAN_DEX_BOOTSTRAP_RPC_URL", "XIAN_NODE_URL"),
+        help="RPC endpoint (defaults to the stack localnet)",
     )
     parser.add_argument(
         "--chain-id",

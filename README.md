@@ -107,10 +107,13 @@ schemas, and stable assertion messages:
 uv run python scripts/validate_contracts.py
 ```
 
-Bootstrap DEX contracts into a stack localnet from the product repo:
+Bootstrap DEX contracts on a disposable standard Malachite localnet. The
+stack reads the RPC port from its network manifest and uses the local founder
+key. Set `XIAN_MALACHITE_LOCALNET_HOME` for a custom network directory.
 
 ```bash
 cd ../xian-stack
+make localnet-build
 make localnet-init
 make localnet-up
 cd ../xian-dex

@@ -84,3 +84,15 @@ def test_the_key_file_path_comes_from_the_environment(monkeypatch) -> None:
     args = bootstrap._build_parser().parse_args([])
 
     assert args.deployer_key_file == Path("/secrets/deployer.key")
+
+
+def test_bootstrap_leaves_rpc_discovery_to_the_stack_unless_overridden(monkeypatch) -> None:
+    monkeypatch.delenv("XIAN_DEX_BOOTSTRAP_RPC_URL", raising=False)
+    monkeypatch.delenv("XIAN_NODE_URL", raising=False)
+    parser = bootstrap._build_parser()
+    stack = Path("/workspace/xian-stack")
+    assert "--rpc-url" not in bootstrap._build_command(parser.parse_args([]), stack)
+    url = "http://127.0.0.1:39700"
+    args = parser.parse_args(["--rpc-url", url])
+    command = bootstrap._build_command(args, stack)
+    assert command[command.index("--rpc-url") + 1] == url
