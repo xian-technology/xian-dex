@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-js
-          ref: d88c1118c49a25f319f38ef02c0c58ba28aecf44
+          ref: 1d6c52afc3b3204c621adbc0a26ff4a11fa46d5b
           path: xian-js
 
       - name: Resolve pinned SDK compiler source
@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/xian-stack
-          ref: fe9f7a63e9ffaf8dc7b8ac09804e2630c1c309a6
+          ref: bd8649e97640fd32a54c81467cd78145b6054991
           path: xian-stack
 
       - name: Set up Python 3.14

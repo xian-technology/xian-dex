@@ -3,7 +3,7 @@
   "schema_version": 1,
   "name": "xian-dex",
   "display_name": "Xian DEX",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Canonical Xian AMM contracts owned by xian-dex.",
   "source": {
     "repo": "https://github.com/xian-technology/xian-dex",
