@@ -16,6 +16,7 @@ import {
   DEX_PAIRS,
   DEX_ROUTER,
   DEFAULT_FEE_BPS,
+  SWAP_CHI_MARGIN,
   ZERO_FEE_BPS
 } from "./constants";
 import { fixed } from "@xian-tech/client";
@@ -221,7 +222,7 @@ export async function approveToken(
   return sendCall({ ...planXianDexV2TokenApproval({ token, spender, amount }), ...sender });
 }
 
-/** The simulated chi of the call; the wallet supplies it plus a 2-chi margin. */
+/** The chi a call uses in simulation, or null when it fails or cannot be simulated. */
 export async function estimateChiFor(
   sender: string,
   contract: string,
@@ -235,14 +236,18 @@ export async function estimateChiFor(
       function: fn,
       kwargs
     });
-    return result.estimated;
+    return result.simulation.status ? null : result.estimated;
   } catch {
     return null;
   }
 }
 
 export async function swap(args: XianDexV2SwapPlanRequest, sender: DexSender): Promise<SendCallResult> {
-  return sendCall({ ...planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER }).call, ...sender });
+  const { call } = planXianDexV2ExactInSwap({ ...args, routerContract: DEX_ROUTER });
+  const estimated = await estimateChiFor(sender.expectedSender, call.contract, call.function, call.kwargs);
+  // Without an estimate the wallet simulates the call itself and refuses one that fails.
+  const budget = estimated === null ? {} : { chiSupplied: estimated + SWAP_CHI_MARGIN };
+  return sendCall({ ...call, ...sender, ...budget });
 }
 
 type DexSender = { chainId: string; expectedSender: string };

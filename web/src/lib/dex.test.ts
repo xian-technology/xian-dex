@@ -16,7 +16,9 @@ const getState = vi.hoisted(() => vi.fn(
 ));
 
 vi.mock("./wallet", () => ({ sendCall }));
-const estimateChi = vi.hoisted(() => vi.fn(async () => ({ estimated: 1_000, simulation: {} })));
+const estimateChi = vi.hoisted(() => vi.fn<(call?: unknown) => Promise<{ estimated: number; simulation: Record<string, unknown> }>>(
+  async () => ({ estimated: 1_000, simulation: { status: 0 } })
+));
 const readPool = vi.hoisted(() => vi.fn<(method: string, kwargs: { pair: number }) => Promise<unknown>>());
 const getRpcEpoch = vi.hoisted(() => vi.fn(() => 0));
 
@@ -64,39 +66,35 @@ describe("DEX transaction helpers", () => {
     });
   });
 
-  it("builds swap calls with the selected router function", async () => {
+  describe("swaps", () => {
     const deadline = deadlineFromNow(15);
-    const quote = {
-      amountIn: "10",
-      amountOut: "9",
-      hops: [
-        {
-          pairId: 1,
-          fromToken: "currency",
-          toToken: "token_b",
-          reserveIn: "100",
-          reserveOut: "100",
-          amountIn: "10",
-          amountOut: "9"
-        }
-      ],
-      path: [1],
-      feeBps: 30,
-      outputPrecision: 8,
-      priceImpact: "0.1",
-      midPriceOut: "1"
-    };
-
-    await swap({
-      quote,
+    const request = {
+      quote: {
+        amountIn: "10",
+        amountOut: "9",
+        hops: [
+          {
+            pairId: 1,
+            fromToken: "currency",
+            toToken: "token_b",
+            reserveIn: "100",
+            reserveOut: "100",
+            amountIn: "10",
+            amountOut: "9"
+          }
+        ],
+        path: [1],
+        feeBps: 30,
+        outputPrecision: 8,
+        priceImpact: "0.1",
+        midPriceOut: "1"
+      },
       recipient: "b".repeat(64),
       slippageBps: 100,
       deadline,
       supportingFeeOnTransfer: true
-    }, sender);
-
-    expect(sendCall).toHaveBeenCalledWith({
-      ...sender,
+    };
+    const call = {
       contract: DEX_ROUTER,
       function: "swapExactTokensForTokensSupportingFeeOnTransferTokens",
       kwargs: {
@@ -107,6 +105,24 @@ describe("DEX transaction helpers", () => {
         to: "b".repeat(64),
         deadline
       }
+    };
+
+    it("supply the simulated chi of the selected router function plus 10", async () => {
+      await swap(request, sender);
+
+      expect(estimateChi).toHaveBeenLastCalledWith({ ...call, sender: sender.expectedSender });
+      expect(sendCall).toHaveBeenCalledWith({ ...sender, ...call, chiSupplied: 1_010 });
+    });
+
+    it.each([
+      ["the simulated swap fails", async () => ({ estimated: 1_000, simulation: { status: 1, result: "no" } })],
+      ["the swap cannot be simulated", async () => { throw new Error("offline"); }]
+    ])("leave the chi, and refusing the call, to the wallet when %s", async (_case, answer) => {
+      estimateChi.mockImplementationOnce(answer);
+
+      await swap(request, sender);
+
+      expect(sendCall).toHaveBeenCalledWith({ ...sender, ...call });
     });
   });
 
