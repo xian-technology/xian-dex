@@ -243,6 +243,10 @@ sending transactions.
   hexadecimal account keys. The token rejects uppercase letters and surrounding
   whitespace in those keys. Named destinations such as `con_pairs` retain their exact spelling.
 - Fee-on-transfer token flags are router-owner controlled.
+- `con_pairs` and `con_dex` belong to their deployer unless the constructor gets
+  `owner_account`. A genesis block deploys contracts as `sys`, an account nobody
+  can sign for, so it must pass one. The owner of `con_pairs` also receives the
+  protocol fees. Neither contract has a function to change its owner later.
 - Zero-fee signer accounts can be enabled with
   `set_zero_fee_trader(...)` for market makers or other approved flow.
   Zero-fee routing is signer-based and only applies through the router;

@@ -171,11 +171,26 @@ def normalize_token_amount(token: str, amount: decimal, round_up: bool = False):
 		return int(result)
 	return result
 
+def require_account(account: str):
+	assert isinstance(account, str) and account != "", "SNAKX: INVALID_ACCOUNT"
+	key = account.strip()
+	if len(key) != 64 or account == key.lower():
+		return
+	for character in key:
+		if character not in "0123456789abcdefABCDEF":
+			return
+	assert False, "SNAKX: INVALID_ACCOUNT"
+
+
 @construct
-def constructor():
+def constructor(owner_account: str = None):
+	# A genesis block deploys this as "sys", an account nobody can sign for.
+	if owner_account is None:
+		owner_account = ctx.signer
+	require_account(owner_account)
 	pairs_num.set(0)
-	owner.set(ctx.signer)
-	feeTo.set(ctx.signer)
+	owner.set(owner_account)
+	feeTo.set(owner_account)
 	fee_epoch.set(0)
 	LOCK.set(False)
 @export

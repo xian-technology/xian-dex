@@ -14,7 +14,7 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "sha256": "2d99c2ba1a5f613d489f4a92baa68bc80c8bdf87dba04111c419e09751bd7554",
+      "sha256": "79adb17c587edbd02cd5d7b51edcf62941a9799b1869a3ae7611ec0ba0b104da",
       "deploy_order": 10,
       "default_chi": 50000
     },
@@ -22,7 +22,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "sha256": "3499890ee69736e13a43de8eb0f4def61109e0606720bfdcf2988b1096a4fd5b",
+      "sha256": "cf45a9c7a0b45b1dbd1264e3f0e73c10e3fecec98e5b73993a147e5857a5c7b1",
       "deploy_order": 20,
       "default_chi": 50000
     },
