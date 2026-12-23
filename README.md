@@ -242,11 +242,16 @@ sending transactions.
 - LP-token recipients and configured authorities use lowercase for 64-character
   hexadecimal account keys. The token rejects uppercase letters and surrounding
   whitespace in those keys. Named destinations such as `con_pairs` retain their exact spelling.
-- Fee-on-transfer token flags are router-owner controlled.
-- `con_pairs` and `con_dex` belong to their deployer unless the constructor gets
+- One account owns the DEX. `con_pairs` stores it and `con_dex` reads it from
+  there. It registers LP tokens, sets fee-on-transfer flags and zero-fee signers,
+  and receives the protocol fees.
+- The owner is the deployer of `con_pairs` unless its constructor gets
   `owner_account`. A genesis block deploys contracts as `sys`, an account nobody
-  can sign for, so it must pass one. The owner of `con_pairs` also receives the
-  protocol fees. Neither contract has a function to change its owner later.
+  can sign for, so it must pass one.
+- The owner hands the DEX over with `change_owner(new_owner)`. It changes hands
+  when the new owner calls `accept_ownership()`; until then
+  `cancel_ownership_transfer()` stops it. Protocol fees that no pair has minted
+  yet go to the new owner. If the owner's key is lost, nobody can start a handover.
 - Zero-fee signer accounts can be enabled with
   `set_zero_fee_trader(...)` for market makers or other approved flow.
   Zero-fee routing is signer-based and only applies through the router;

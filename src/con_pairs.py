@@ -70,6 +70,7 @@ pairs_num = Variable()
 feeTo = Variable()
 fee_epoch = Variable()
 owner = Variable()
+pending_owner = Variable()
 balances = Hash(default_value=0.0)
 
 LOCK = Variable()
@@ -193,6 +194,41 @@ def constructor(owner_account: str = None):
 	feeTo.set(owner_account)
 	fee_epoch.set(0)
 	LOCK.set(False)
+
+
+@export
+def change_owner(new_owner: str):
+	assert ctx.caller == owner.get(), "SNAKX: FORBIDDEN"
+	require_account(new_owner)
+	assert new_owner != owner.get(), "SNAKX: ALREADY_OWNER"
+	pending_owner.set(new_owner)
+	return new_owner
+
+
+@export
+def get_pending_owner():
+	return pending_owner.get()
+
+
+@export
+def cancel_ownership_transfer():
+	assert ctx.caller == owner.get(), "SNAKX: FORBIDDEN"
+	pending_owner.set(None)
+
+
+# The successor has to accept, so a mistyped account cannot end up as the owner.
+@export
+def accept_ownership():
+	new_owner = pending_owner.get()
+	assert new_owner is not None, "SNAKX: NO_PENDING_OWNER"
+	assert ctx.caller == new_owner, "SNAKX: FORBIDDEN"
+	owner.set(new_owner)
+	pending_owner.set(None)
+	if feeTo.get() != False:
+		feeTo.set(new_owner)
+	return new_owner
+
+
 @export
 def enableFee(en: bool):
 	assert ctx.caller == owner.get(), "SNAKX: FORBIDDEN"

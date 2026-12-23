@@ -33,7 +33,8 @@
       "low_level": "This is a low-level pair primitive; normal users and agents should prefer con_dex.",
       "metadata_access": "Only the configured LP-token operator may update mutable metadata.",
       "minter_only": "Only the configured con_pairs minter may mint or burn canonical LP tokens.",
-      "owner_only": "Only the contract owner may submit this transaction.",
+      "owner_only": "Only the DEX owner may submit this transaction.",
+      "ownership_handover": "The owner names a successor, who takes over both DEX contracts by accepting. Only this successor may accept.",
       "path": "Validate that each pair exists and that adjacent pairs connect in the declared order.",
       "precision": "Round settlement amounts down to the token precision. Compare actual receipts against the caller's exact minimums.",
       "router_only": "Only con_dex may call this pair-accounting or router-fee primitive.",
@@ -46,10 +47,38 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "source_sha256": "79adb17c587edbd02cd5d7b51edcf62941a9799b1869a3ae7611ec0ba0b104da",
+      "source_sha256": "dc1e6fd9fb059f53f96ebeb627c8f32b772347de5ce552f34796a839fd9574ba",
       "deploy_default": true,
       "description": "Pair factory, reserve accounting, pair swaps, and LP-token binding.",
       "functions": [
+        {
+          "name": "change_owner",
+          "interaction": "write",
+          "arguments": [{"name": "new_owner", "type": "str", "required": true}],
+          "returns": "str",
+          "safety": ["owner_only", "ownership_handover"]
+        },
+        {
+          "name": "get_pending_owner",
+          "interaction": "read",
+          "arguments": [],
+          "returns": "str|null",
+          "safety": []
+        },
+        {
+          "name": "cancel_ownership_transfer",
+          "interaction": "write",
+          "arguments": [],
+          "returns": "null",
+          "safety": ["owner_only"]
+        },
+        {
+          "name": "accept_ownership",
+          "interaction": "write",
+          "arguments": [],
+          "returns": "str",
+          "safety": ["ownership_handover"]
+        },
         {
           "name": "enableFee",
           "interaction": "write",
@@ -219,7 +248,7 @@
       ],
       "errors": {
         "messages": [
-          "Negative supply!", "SNAKX: BAD_ORDER", "SNAKX: BALANCE OVERFLOW", "SNAKX: FORBIDDEN", "SNAKX: IDENTICAL_ADDRESSES", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_LIQUIDITY_BURNED", "SNAKX: INSUFFICIENT_LIQUIDITY_MINTED", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_ACCOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_FEE_STATE", "SNAKX: INVALID_LP_BURN_SOURCE", "SNAKX: INVALID_LP_TOKEN", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_TO", "SNAKX: INVALID_TOKEN", "SNAKX: K", "SNAKX: LOCKED", "SNAKX: LP_TOKEN_ALREADY_REGISTERED", "SNAKX: LP_TOKEN_AS_PAIR_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: LP_TOKEN_NOT_REGISTERED", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_LP_TOKEN", "SNAKX: PAIR_EXISTS", "SNAKX: PAIR_TOKEN_AS_LP_TOKEN", "SNAKX: TokenA OVERFLOW", "SNAKX: TokenB OVERFLOW", "SNAKX: token0_missing", "SNAKX: token1_missing", "p2a Invalid value!", "p2a Negative balance!", "p2a Negative pair balance0!", "p2a Negative pair balance1!", "p2a Not enough coins to send!", "p2a Wrong token!", "p2p Invalid value!", "p2p Negative balance!", "p2p No token in TO", "p2p Not enough coins to send!", "p2p Wrong token!"
+          "Negative supply!", "SNAKX: ALREADY_OWNER", "SNAKX: BAD_ORDER", "SNAKX: BALANCE OVERFLOW", "SNAKX: FORBIDDEN", "SNAKX: IDENTICAL_ADDRESSES", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_LIQUIDITY_BURNED", "SNAKX: INSUFFICIENT_LIQUIDITY_MINTED", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_ACCOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_FEE_STATE", "SNAKX: INVALID_LP_BURN_SOURCE", "SNAKX: INVALID_LP_TOKEN", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_TO", "SNAKX: INVALID_TOKEN", "SNAKX: K", "SNAKX: LOCKED", "SNAKX: LP_TOKEN_ALREADY_REGISTERED", "SNAKX: LP_TOKEN_AS_PAIR_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: LP_TOKEN_NOT_REGISTERED", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_LP_TOKEN", "SNAKX: NO_PENDING_OWNER", "SNAKX: PAIR_EXISTS", "SNAKX: PAIR_TOKEN_AS_LP_TOKEN", "SNAKX: TokenA OVERFLOW", "SNAKX: TokenB OVERFLOW", "SNAKX: token0_missing", "SNAKX: token1_missing", "p2a Invalid value!", "p2a Negative balance!", "p2a Negative pair balance0!", "p2a Negative pair balance1!", "p2a Not enough coins to send!", "p2a Wrong token!", "p2p Invalid value!", "p2p Negative balance!", "p2p No token in TO", "p2p Not enough coins to send!", "p2p Wrong token!"
         ],
         "unlabeled_assertions": 0
       }
@@ -228,7 +257,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "source_sha256": "cf45a9c7a0b45b1dbd1264e3f0e73c10e3fecec98e5b73993a147e5857a5c7b1",
+      "source_sha256": "ec9cee10ac6b907fff8ecc54dfdad7fce0b0c841da96ee534ce7bde7c8258f61",
       "deploy_default": true,
       "description": "Preferred router for liquidity, quotes, and single- or multi-hop swaps.",
       "functions": [
@@ -268,7 +297,7 @@
         {"name": "ZeroFeeTraderUpdated", "fields": [{"name": "account", "type": "str", "indexed": true}, {"name": "enabled", "type": "bool", "indexed": false}]}
       ],
       "errors": {
-        "messages": ["SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED", "SNAKX: EXPIRED", "SNAKX: FEE_TOKEN_REQUIRES_SUPPORTING_ROUTE", "SNAKX: FORBIDDEN", "SNAKX: INSUFFICIENT_AMOUNT", "SNAKX: INSUFFICIENT_A_AMOUNT", "SNAKX: INSUFFICIENT_B_AMOUNT", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_ACCOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_LENGTHS", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_PATH", "SNAKX: INVALID_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_PAIR", "SNAKX: UNSUPPORTED_INTERMEDIATE_FEE_TOKEN"],
+        "messages": ["SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED", "SNAKX: EXPIRED", "SNAKX: FEE_TOKEN_REQUIRES_SUPPORTING_ROUTE", "SNAKX: FORBIDDEN", "SNAKX: INSUFFICIENT_AMOUNT", "SNAKX: INSUFFICIENT_A_AMOUNT", "SNAKX: INSUFFICIENT_B_AMOUNT", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_LENGTHS", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_PATH", "SNAKX: INVALID_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_PAIR", "SNAKX: UNSUPPORTED_INTERMEDIATE_FEE_TOKEN"],
         "unlabeled_assertions": 1
       }
     },
