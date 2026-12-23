@@ -132,7 +132,7 @@ src/
 
 `candidate` — full feature set:
 
-- Multi-hop swap routing (DFS up to `MAX_HOPS`, scored by output) with a
+- Multi-hop swap routing (DFS up to `DEFAULT_MAX_HOPS` of `@xian-tech/dex`, scored by output) with a
   pair-cache and the route visualised in the quote panel.
 - Auto-selection between the plain and `SupportingFeeOnTransferTokens`
   router entrypoints based on whether src or dest tokens are flagged.

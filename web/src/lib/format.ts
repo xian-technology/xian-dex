@@ -56,12 +56,6 @@ export function formatPrice(value: number): string {
   return value.toExponential(2);
 }
 
-export function formatPercent(value: number, decimals = 2): string {
-  if (!Number.isFinite(value)) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(decimals)}%`;
-}
-
 /**
  * Describe the quote's fractional loss versus its zero-impact spot output.
  * This is an execution-quality metric, not the direction of the market move.

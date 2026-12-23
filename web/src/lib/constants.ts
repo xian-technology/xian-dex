@@ -4,7 +4,6 @@ export const DEFAULT_RPC = import.meta.env.VITE_XIAN_RPC_URL?.trim() || "http://
 
 export const DEFAULT_FEE_BPS = 30;
 export const ZERO_FEE_BPS = 0;
-export const MAX_HOPS = 3;
 
 // Chi added to a swap's simulated cost. Swaps that land first change the
 // reserves; on a new pool that raised the cost by up to 10 chi (measured
