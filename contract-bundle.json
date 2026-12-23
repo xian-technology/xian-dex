@@ -7,7 +7,7 @@
   "description": "Canonical Xian AMM contracts owned by xian-dex.",
   "source": {
     "repo": "https://github.com/xian-technology/xian-dex",
-    "commit": "516b8b28109afd85760b4b2bed911c85445e293e"
+    "commit": "16882acd18f8100c59599da53a7790ba6670e95a"
   },
   "contracts": [
     {
