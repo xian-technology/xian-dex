@@ -127,9 +127,9 @@ src/
 - Trade fee is 30 bps by default; signers flagged via
   `set_zero_fee_trader` get 0%. The Swap page calls `getTradeFeeBps` and
   shows a "0% fee" badge when applicable.
-- `fee_on_transfer_tokens[token]` is checked for the source token; when
-  set, the swap routes through
-  `swapExactTokensForTokensSupportingFeeOnTransferTokens`.
+- The router sets `fee_on_transfer_tokens[token]` when less of a token arrives
+  than was sent. For a flagged token the node simulates the trade, so the quote
+  and the minimums include the token's fee.
 
 ## Status
 

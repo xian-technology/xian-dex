@@ -21,9 +21,10 @@ Current coverage:
 - XSC001-compatible LP token minting, transfer, approval, and removal
 - protocol fee (`feeTo`) minting on growth
 - guarded multi-hop fee-on-transfer routing
+- fee-on-transfer tokens recognised in the first deposit, or in a trade when
+  the fee starts later, and tradable over every route
 - fee-on-transfer token flag permissions and toggling
 - zero-fee trader permissions, toggling, and better quote/execution outcomes
-- plain-route rejection for flagged fee-on-transfer tokens
 - helper absolute-deadline enforcement and signer-supplied price bounds
 - helper receipt accounting for taxed inputs, and rollback of buys that do not
   meet the requested gross pool output

@@ -79,10 +79,19 @@ def actual_balance(token: str, address: str):
 	return 0 if balance is None else balance
 
 
+def recognize_fee_token(token: str, sent: decimal, received: decimal):
+	if received < sent and not fee_on_transfer_tokens[token]:
+		fee_on_transfer_tokens[token] = True
+
+
 def transfer_into_pairs(token: str, src: str, amount: decimal):
+	amount = normalize_token_amount(token, amount)
+	assert amount > 0, 'SNAKX: INSUFFICIENT_INPUT_AMOUNT'
 	balance_before = actual_balance(token, DEX_PAIRS)
-	safeTransferFrom(token, src, DEX_PAIRS, amount)
-	return actual_balance(token, DEX_PAIRS) - balance_before
+	load_token(token).transfer_from(amount, DEX_PAIRS, src)
+	received = actual_balance(token, DEX_PAIRS) - balance_before
+	recognize_fee_token(token, amount, received)
+	return received
 
 
 def transfer_lp_into_pairs(pair: int, src: str, amount: decimal):
@@ -102,35 +111,14 @@ def validate_path(src: str, path: list):
 	return current
 
 
-def assert_supported_fee_path(src: str, path: list):
+def assert_no_fee_token_between(src: str, path: list):
 	current = src
-	for index in range(0, len(path)):
-		token0 = pairsmap[path[index], "token0"]
-		token1 = pairsmap[path[index], "token1"]
-		assert token0 is not None and token1 is not None, 'SNAKX: INVALID_PAIR'
-		assert current == token0 or current == token1, 'SNAKX: INVALID_PATH'
-		current = token1 if current == token0 else token0
-		if index < len(path) - 1:
-			assert not fee_on_transfer_tokens[current], 'SNAKX: UNSUPPORTED_INTERMEDIATE_FEE_TOKEN'
-
-
-def assert_plain_path(src: str, path: list):
-	current = src
-	assert not fee_on_transfer_tokens[current], 'SNAKX: FEE_TOKEN_REQUIRES_SUPPORTING_ROUTE'
-	for pair in path:
+	for pair in path[:-1]:
 		token0 = pairsmap[pair, "token0"]
-		token1 = pairsmap[pair, "token1"]
-		assert token0 is not None and token1 is not None, 'SNAKX: INVALID_PAIR'
-		assert current == token0 or current == token1, 'SNAKX: INVALID_PATH'
-		current = token1 if current == token0 else token0
-		assert not fee_on_transfer_tokens[current], 'SNAKX: FEE_TOKEN_REQUIRES_SUPPORTING_ROUTE'
+		current = pairsmap[pair, "token1"] if current == token0 else token0
+		assert not fee_on_transfer_tokens[current], 'SNAKX: UNSUPPORTED_INTERMEDIATE_FEE_TOKEN'
 
-def safeTransferFrom(token: str, src: str, to: str, value: decimal):
-	value = normalize_token_amount(token, value)
-	assert value > 0, 'SNAKX: INSUFFICIENT_INPUT_AMOUNT'
-	t = load_token(token)
-	t.transfer_from(value, to, src)
-	
+
 def quote(amountA: decimal, reserveA: decimal, reserveB: decimal):
 	assert amountA > 0, 'SNAKX: INSUFFICIENT_AMOUNT'
 	assert reserveA > 0 and reserveB > 0, 'SNAKX: INSUFFICIENT_LIQUIDITY'
@@ -434,79 +422,6 @@ def getAmountsOut(amountIn: decimal, src: str, path: list):
 		current_trade_fee_bps(),
 	)
 
-@export
-def swapExactTokenForToken(
-	amountIn: decimal,
-	amountOutMin: decimal,
-	pair: int,
-	src: str,
-	to: str,
-	deadline: datetime.datetime
-):
-	assert now < deadline, 'SNAKX: EXPIRED'
-	pairs = PAIRS()
-	assert_plain_path(src, [pair])
-	fee_bps = current_trade_fee_bps()
-	reserve0, reserve1, ignore = pairs.getReserves(pair)
-	order = (src == pairsmap[pair, "token0"])
-	token_out = pairsmap[pair, "token1"] if order else pairsmap[pair, "token0"]
-	amountIn = normalize_token_amount(src, amountIn)
-	assert amountOutMin >= 0, "SNAKX: NEGATIVE_AMOUNT"
-	if(not order):
-		reserve0, reserve1 = reserve1, reserve0
-	amount = normalize_token_amount(
-		token_out,
-		get_amount_out_for_fee(amountIn, reserve0, reserve1, fee_bps),
-	)
-	assert amount >= amountOutMin, 'SNAKX: INSUFFICIENT_OUTPUT_AMOUNT'
-	actual_amount_in = transfer_into_pairs(src, ctx.caller, amountIn)
-	if order:
-		pairs.sync2(pair, actual_amount_in, 0)
-	else:
-		pairs.sync2(pair, 0, actual_amount_in)
-	return swap_to_recipient(pair, src, amount, amountOutMin, to, fee_bps)
-	
-@export
-def swapExactTokenForTokenSupportingFeeOnTransferTokens(
-	amountIn: decimal,
-	amountOutMin: decimal,
-	pair: int,
-	src: str,
-	to: str,
-	deadline: datetime.datetime
-):
-	assert now < deadline, 'SNAKX: EXPIRED'
-	pairs = PAIRS()
-	token_out = validate_path(src, [pair])
-	fee_bps = current_trade_fee_bps()
-
-	TOK0 = pairsmap[pair, "token0"]
-
-	order = (src == TOK0)
-
-	amountIn = normalize_token_amount(src, amountIn)
-	assert amountOutMin >= 0, "SNAKX: NEGATIVE_AMOUNT"
-	
-	actual_amount_in = transfer_into_pairs(src, ctx.caller, amountIn)
-	if order:
-		pairs.sync2(pair, actual_amount_in, 0)
-	else:
-		pairs.sync2(pair, 0, actual_amount_in)
-	
-	reserve0, reserve1, ignore = pairs.getReserves(pair)
-	sur0, sur1 = pairs.getSurplus(pair)
-	
-	if(not order):
-		reserve0, reserve1 = reserve1, reserve0
-	
-	amount = normalize_token_amount(
-		token_out,
-		get_amount_out_for_fee(sur0 if order else sur1, reserve0, reserve1, fee_bps),
-	)
-	
-	return swap_to_recipient(pair, src, amount, amountOutMin, to, fee_bps)
-
-
 def swap_to_recipient(pair: int, src: str, amount: decimal, minimum: decimal, to: str, fee_bps: int):
 	token0 = pairsmap[pair, "token0"]
 	order = src == token0
@@ -517,12 +432,28 @@ def swap_to_recipient(pair: int, src: str, amount: decimal, minimum: decimal, to
 	PAIRS().routerSwap(pair, out0, out1, to, fee_bps)
 	received = actual_balance(token_out, to) - balance_before
 	assert received >= minimum, "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT"
+	# The pools hold the output already, so sending it to them changes no balance.
+	if to != DEX_PAIRS:
+		recognize_fee_token(token_out, amount, received)
 	return received
 
 
-def internal_swap(amounts: list[decimal], amountOutMin: decimal, src: str, path: list[int], to: str, fee_bps: int):
-	assert len(amounts) == len(path) + 1, 'SNAKX: INVALID_LENGTHS'
+def swap_exact_input(amountIn: decimal, amountOutMin: decimal, path: list, src: str, to: str, deadline: datetime.datetime):
+	assert now < deadline, 'SNAKX: EXPIRED'
+	assert amountOutMin >= 0, "SNAKX: NEGATIVE_AMOUNT"
+	assert path, 'SNAKX: INVALID_PATH'
 	pairs = PAIRS()
+	fee_bps = current_trade_fee_bps()
+
+	# The output follows what arrived, so a token may take a fee on the way.
+	received = transfer_into_pairs(src, ctx.caller, amountIn)
+	amounts = get_amounts_out_for_fee(received, src, path, fee_bps)
+	assert_no_fee_token_between(src, path)
+	if src == pairsmap[path[0], "token0"]:
+		pairs.sync2(path[0], received, 0)
+	else:
+		pairs.sync2(path[0], 0, received)
+
 	for x in range(len(path) - 1):
 		token0 = pairsmap[path[x], "token0"]
 		order = src == token0
@@ -531,6 +462,31 @@ def internal_swap(amounts: list[decimal], amountOutMin: decimal, src: str, path:
 		src = pairsmap[path[x], "token1"] if order else token0
 		pairs.routerSwapToPair(path[x], out0, out1, path[x + 1], fee_bps)
 	return swap_to_recipient(path[-1], src, amounts[-1], amountOutMin, to, fee_bps)
+
+
+# Every swap handles tokens that take a fee. Wallets and sites use the longer names for them.
+@export
+def swapExactTokenForToken(
+	amountIn: decimal,
+	amountOutMin: decimal,
+	pair: int,
+	src: str,
+	to: str,
+	deadline: datetime.datetime
+):
+	return swap_exact_input(amountIn, amountOutMin, [pair], src, to, deadline)
+
+
+@export
+def swapExactTokenForTokenSupportingFeeOnTransferTokens(
+	amountIn: decimal,
+	amountOutMin: decimal,
+	pair: int,
+	src: str,
+	to: str,
+	deadline: datetime.datetime
+):
+	return swap_exact_input(amountIn, amountOutMin, [pair], src, to, deadline)
 
 
 @export
@@ -542,35 +498,9 @@ def swapExactTokensForTokensSupportingFeeOnTransferTokens(
 	to: str,
 	deadline: datetime.datetime
 ):
-	if len(path) == 1:
-		return swapExactTokenForTokenSupportingFeeOnTransferTokens(amountIn, amountOutMin, path[0], src, to, deadline)
-	
-	assert now < deadline, 'SNAKX: EXPIRED'
-	assert path, 'SNAKX: INVALID_PATH'
-	pairs = PAIRS()
-	assert_supported_fee_path(src, path)
-	fee_bps = current_trade_fee_bps()
-	amountIn = normalize_token_amount(src, amountIn)
-	assert amountOutMin >= 0, "SNAKX: NEGATIVE_AMOUNT"
-	
-	TOK0 = pairsmap[path[0], "token0"]
-	
-	order = (src == TOK0)
-	
-	actual_amount_in = transfer_into_pairs(src, ctx.caller, amountIn)
-	if order:
-		pairs.sync2(path[0], actual_amount_in, 0)
-	else:
-		pairs.sync2(path[0], 0, actual_amount_in)
-	
-	sur0, sur1 = pairs.getSurplus(path[0])
-	
-	amounts = get_amounts_out_for_fee(sur0 if order else sur1, src, path, fee_bps)
-	
-	assert amounts[-1] >= amountOutMin, 'SNAKX: INSUFFICIENT_OUTPUT_AMOUNT'
-	
-	return internal_swap(amounts, amountOutMin, src, path, to, fee_bps)
-	
+	return swap_exact_input(amountIn, amountOutMin, path, src, to, deadline)
+
+
 @export
 def swapExactTokensForTokens(
 	amountIn: decimal,
@@ -580,19 +510,4 @@ def swapExactTokensForTokens(
 	to: str,
 	deadline: datetime.datetime
 ):
-	assert now < deadline, 'SNAKX: EXPIRED'
-	pairs = PAIRS()
-	assert_plain_path(src, path)
-	fee_bps = current_trade_fee_bps()
-	amountIn = normalize_token_amount(src, amountIn)
-	assert amountOutMin >= 0, "SNAKX: NEGATIVE_AMOUNT"
-	
-	amounts = get_amounts_out_for_fee(amountIn, src, path, fee_bps)
-	assert amounts[-1] >= amountOutMin, 'SNAKX: INSUFFICIENT_OUTPUT_AMOUNT'
-
-	actual_amount_in = transfer_into_pairs(src, ctx.caller, amountIn)
-	if pairsmap[path[0], "token0"] == src:
-		pairs.sync2(path[0], actual_amount_in, 0)
-	else:
-		pairs.sync2(path[0], 0, actual_amount_in)
-	return internal_swap(amounts, amountOutMin, src, path, to, fee_bps)
+	return swap_exact_input(amountIn, amountOutMin, path, src, to, deadline)

@@ -194,12 +194,10 @@ sending transactions.
   ad-hoc parsing of raw `src/` files.
 - **No off-chain automation here.** Event-driven actions, schedulers, and
   fillers belong in `xian-dex-automation`.
-- **Fee-on-transfer support is bounded.** The router handles
-  fee-on-transfer ingress and final output, but known fee-on-transfer
-  bridge tokens must be flagged with `set_fee_on_transfer_token(...)` and
-  are then rejected in supporting multi-hop routes. The flag also matters for
-  tokens that are only traded: SnakX sells an unflagged one over the plain
-  route, which fails.
+- **Fee-on-transfer tokens need no registration.** Every swap calculates from
+  what arrived. When less arrives than was sent, the router flags the token in
+  `fee_on_transfer_tokens`, usually in the first deposit, so clients can quote
+  after the fee. A flagged token cannot be the bridge of a multi-hop route.
 - **Deposits follow the fee token.** `addLiquidity` moves a fee-on-transfer
   token first and takes only as much of the other token as matches what
   arrived. A first deposit has no pool price to follow and uses both amounts.
@@ -249,8 +247,9 @@ sending transactions.
   hexadecimal account keys. The token rejects uppercase letters and surrounding
   whitespace in those keys. Named destinations such as `con_pairs` retain their exact spelling.
 - One account owns the DEX. `con_pairs` stores it and `con_dex` reads it from
-  there. It registers LP tokens, sets fee-on-transfer flags and zero-fee signers,
-  and receives the protocol fees.
+  there. It registers LP tokens, sets zero-fee signers, and receives the protocol
+  fees. It can also correct a fee-on-transfer flag with
+  `set_fee_on_transfer_token(...)`, for example when a token drops its fee.
 - The owner is the deployer of `con_pairs` unless its constructor gets
   `owner_account`. A genesis block deploys contracts as `sys`, an account nobody
   can sign for, so it must pass one.
@@ -265,8 +264,8 @@ sending transactions.
 - Protocol-fee toggles advance a global fee-accounting epoch. Each pair resets
   its `kLast` baseline lazily at the next liquidity event, so growth accumulated
   while fees were disabled is never charged retroactively after re-enabling.
-- Plain swap routes reject flagged fee-on-transfer tokens and require the
-  supporting-fee router path instead.
+- The `...SupportingFeeOnTransferTokens` swaps do the same as the plain ones.
+  The names stay for the clients that call them.
 - Tokens that expose `get_metadata().precision` route through the DEX with
   precision-aware amount normalization, including integer-precision public
   balances such as `shielded-note-token`. Settlement amounts round down to the

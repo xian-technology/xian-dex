@@ -95,6 +95,20 @@ def balance_of(address: str):
     return balances[address]
 """
 
+# Takes its fee only on the way into or out of the pools, once that is switched on.
+LATE_FEE_TOKEN = TAXED_TOKEN.replace(
+    "    fee = amount * FEE_RATE\n",
+    """    charged = (sides["in"] and to == "con_pairs") or (sides["out"] and src == "con_pairs")
+    fee = amount * FEE_RATE if charged else 0
+""",
+) + """
+sides = Hash(default_value=False)
+
+@export
+def charge(side: str):
+    sides[side] = True
+"""
+
 ZK_REGISTRY_STUB = """
 @export
 def get_vk_info(vk_id: str):
@@ -852,9 +866,6 @@ class TestDexRouter(unittest.TestCase):
 
     def pool_with_fee_token(self, other):
         pair_id, lp_token, _ = self.create_pair("con_tax_token", other)
-        self.dex.set_fee_on_transfer_token(
-            token="con_tax_token", enabled=True, signer=self.operator
-        )
         self.deposit(("con_tax_token", other), (1000, 1000), self.lp)
         return pair_id, lp_token
 
@@ -913,10 +924,7 @@ class TestDexRouter(unittest.TestCase):
         for account in (self.lp, self.trader):
             second.transfer(amount=5000, to=account, signer=self.operator)
             second.approve(amount=5000, to="con_dex", signer=account)
-        self.dex.set_fee_on_transfer_token(
-            token="con_tax_two", enabled=True, signer=self.operator
-        )
-        pair_id, lp_token = self.pool_with_fee_token("con_tax_two")
+        self.pool_with_fee_token("con_tax_two")
 
         taxed, other, _ = self.deposit(
             ("con_tax_token", "con_tax_two"), (100, 100), self.trader
@@ -1519,7 +1527,7 @@ class TestDexRouter(unittest.TestCase):
             output,
         )
 
-    def test_supporting_fee_multi_hop_rejects_fee_on_transfer_bridge_token(
+    def test_multi_hop_rejects_fee_on_transfer_bridge_token(
         self,
     ):
         pair_ab, _, _ = self.create_pair(
@@ -1556,56 +1564,109 @@ class TestDexRouter(unittest.TestCase):
             environment={"now": self.now},
         )
 
-        self.dex.set_fee_on_transfer_token(
-            token="con_tax_token",
-            enabled=True,
-            signer=self.operator,
+        for swap in (
+            self.dex.swapExactTokensForTokens,
+            self.dex.swapExactTokensForTokensSupportingFeeOnTransferTokens,
+        ):
+            with self.assertRaisesRegex(
+                AssertionError, "UNSUPPORTED_INTERMEDIATE_FEE_TOKEN"
+            ):
+                swap(
+                    amountIn=100,
+                    amountOutMin=1,
+                    path=[pair_ab, pair_bc],
+                    src="currency",
+                    to=self.trader,
+                    deadline=self.deadline,
+                    signer=self.trader,
+                    environment={"now": self.now},
+                )
+
+    def is_fee_token(self, token):
+        return self.client.get_var("con_dex", "fee_on_transfer_tokens", [token])
+
+    def swap(self, function, src, pair_id, amount=100, to=None):
+        """Swap on one pool and return the output next to what the receiver got."""
+        pool = self.pairs.getPoolSnapshot(pair=pair_id)
+        token = self.client.get_contract_proxy(
+            pool["token1"] if src == pool["token0"] else pool["token0"]
         )
-
-        with self.assertRaises(AssertionError):
-            self.dex.swapExactTokensForTokensSupportingFeeOnTransferTokens(
-                amountIn=100,
-                amountOutMin=1,
-                path=[pair_ab, pair_bc],
-                src="currency",
-                to=self.trader,
-                deadline=self.deadline,
-                signer=self.trader,
-                environment={"now": self.now},
-            )
-
-    def test_plain_swap_rejects_flagged_fee_token(self):
-        _, pair_id = self.bootstrap_pair()
-        self.dex.addLiquidity(
-            tokenA="currency",
-            tokenB="con_tax_token",
-            amountADesired=1000,
-            amountBDesired=1000,
-            amountAMin=900,
-            amountBMin=900,
-            to=self.lp,
+        to = to or self.trader
+        before = token.balance_of(address=to, signer=self.operator)
+        many = function.startswith("swapExactTokensFor")
+        route = {"path": [pair_id]} if many else {"pair": pair_id}
+        output = getattr(self.dex, function)(
+            amountIn=amount,
+            amountOutMin=0,
+            src=src,
+            to=to,
             deadline=self.deadline,
-            signer=self.lp,
+            signer=self.trader,
             environment={"now": self.now},
+            **route,
+        )
+        return output, token.balance_of(address=to, signer=self.operator) - before
+
+    def test_first_deposit_recognises_a_fee_token(self):
+        for other in ("currency", "con_plain_mid"):
+            with self.subTest(other=other):
+                self.pool_with_fee_token(other)
+
+                self.assertTrue(self.is_fee_token("con_tax_token"))
+                self.assertFalse(self.is_fee_token(other))
+                self.dex.set_fee_on_transfer_token(
+                    token="con_tax_token", enabled=False, signer=self.operator
+                )
+
+    def test_every_route_trades_a_fee_token(self):
+        pair_id, _ = self.pool_with_fee_token("currency")
+        for function in (
+            "swapExactTokenForToken",
+            "swapExactTokensForTokens",
+            "swapExactTokenForTokenSupportingFeeOnTransferTokens",
+            "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+        ):
+            for src in ("currency", "con_tax_token"):
+                with self.subTest(function=function, src=src):
+                    output, received = self.swap(function, src, pair_id)
+
+                    self.assertGreater(output, 0)
+                    self.assertAmountEqual(output, received)
+
+    def test_token_that_starts_to_take_a_fee_stays_tradable(self):
+        for side in ("in", "out"):
+            with self.subTest(side=side):
+                name = f"con_late_{side}"
+                self.client.submit(LATE_FEE_TOKEN, name=name)
+                token = self.client.get_contract_proxy(name)
+                for account in (self.lp, self.trader):
+                    token.transfer(amount=5000, to=account, signer=self.operator)
+                    token.approve(amount=5000, to="con_dex", signer=account)
+                pair_id, _, _ = self.create_pair(name, "currency")
+                self.deposit((name, "currency"), (1000, 1000), self.lp)
+                self.assertFalse(self.is_fee_token(name))
+                token.charge(side=side, signer=self.operator)
+
+                output, received = self.swap(
+                    "swapExactTokenForToken",
+                    name if side == "in" else "currency",
+                    pair_id,
+                )
+
+                self.assertGreater(output, 0)
+                self.assertAmountEqual(output, received)
+                self.assertTrue(self.is_fee_token(name))
+                self.assertFalse(self.is_fee_token("currency"))
+
+    def test_output_sent_to_the_pools_marks_no_ordinary_token(self):
+        pair_id, _ = self.pool_with_fee_token("currency")
+
+        output, _ = self.swap(
+            "swapExactTokenForToken", "con_tax_token", pair_id, to="con_pairs"
         )
 
-        self.dex.set_fee_on_transfer_token(
-            token="con_tax_token",
-            enabled=True,
-            signer=self.operator,
-        )
-
-        with self.assertRaises(AssertionError):
-            self.dex.swapExactTokenForToken(
-                amountIn=100,
-                amountOutMin=1,
-                pair=pair_id,
-                src="currency",
-                to=self.trader,
-                deadline=self.deadline,
-                signer=self.trader,
-                environment={"now": self.now},
-            )
+        self.assertAmountEqual(output, 0)
+        self.assertFalse(self.is_fee_token("currency"))
 
     def test_supporting_fee_multi_hop_allows_fee_token_as_final_output(self):
         pair_ab, _, _ = self.create_pair(
@@ -1640,12 +1701,6 @@ class TestDexRouter(unittest.TestCase):
             deadline=self.deadline,
             signer=self.lp,
             environment={"now": self.now},
-        )
-
-        self.dex.set_fee_on_transfer_token(
-            token="con_tax_token",
-            enabled=True,
-            signer=self.operator,
         )
 
         tax_before = self.tax.balance_of(
