@@ -1,6 +1,6 @@
 [project]
 name = "xian-dex"
-version = "0.2.3"
+version = "0.3.0"
 description = "Xian DEX contracts and SnakX web frontend"
 readme = "README.md"
 license = "MIT"
