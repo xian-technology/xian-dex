@@ -2,7 +2,7 @@
 
 A modern, dark-first web frontend for the `con_dex` / `con_pairs` AMM
 contracts in this package. Mirrors the conventions of the rest of the Xian
-ecosystem (`@xian-tech/client`, the injected `window.xian.provider` wallet,
+ecosystem (`@xian-tech/client`, the wallet connection of `@xian-tech/web-kit`,
 Vite + React 19 + TypeScript, no Tailwind).
 
 ## Stack
@@ -16,8 +16,8 @@ Vite + React 19 + TypeScript, no Tailwind).
   text from entry to wallet signing. The quote uses each token's exported
   precision, and the swap review shows the exact input and minimum output.
   Limited approvals cover the requested amount.
-- **`@xian-tech/provider`** types — wallet writes go through the injected
-  `window.xian.provider` (`xian_sendCall`, `xian_requestAccounts`, etc.)
+- **`@xian-tech/web-kit`** — wallet writes go through the browser extension or
+  a wallet on the phone (`xian_sendCall`, `xian_requestAccounts`, etc.)
 - **react-router-dom 7** for routing
 - **lucide-react** icons
 - Pure CSS (custom design tokens, glass cards, gradient accents)
@@ -35,15 +35,18 @@ Vite + React 19 + TypeScript, no Tailwind).
 ## Wallet integration
 
 Reads use a shared `XianClient` (RPC URL configurable in the Settings modal,
-persisted in `localStorage`). Writes are delegated to the browser wallet via
-`window.xian.provider.request({ method: "xian_sendCall", ... })`. The wallet
+persisted in `localStorage`). Writes are delegated to the connected wallet
+through `xian_sendCall`: the browser extension or, over WalletConnect, a wallet
+on the phone. The wallet
 signs and broadcasts. Each call specifies the chain ID from the configured
 RPC. The app records the transaction hash as soon as the wallet returns it
 and checks for a matching committed receipt on that RPC. Approvals must
 commit successfully before a dependent liquidity action can continue.
 
-The header detects whether the wallet is injected and shows a "No wallet"
-chip if it is missing. Account / chain change events are observed.
+The header connects and disconnects the wallet. Account / chain change events
+are observed. `VITE_WALLETCONNECT_PROJECT_ID` replaces the shared Xian project
+ID at build time; set it empty to offer only the extension, and the header then
+shows a "No wallet" chip when it is missing.
 
 ```mermaid
 flowchart LR
@@ -102,7 +105,7 @@ src/
     useToasts.tsx       # tx status + error notifications
   lib/
     xian.ts             # XianClient factory + RPC config
-    wallet.ts           # injected provider helpers (sendCall, etc.)
+    wallet.ts           # wallet helpers (sendCall, etc.)
     dex.ts              # contract reads/writes (pairs, quotes, swap, LP)
     tokens.ts           # token metadata + custom token registry
     constants.ts        # contract names, defaults, storage keys

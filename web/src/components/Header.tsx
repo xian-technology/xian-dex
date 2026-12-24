@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Wallet as WalletIcon, Zap, AlertTriangle, History, Lock } from "lucide-react";
+import { Wallet as WalletIcon, Zap, AlertTriangle, History, Lock, LogOut } from "lucide-react";
 import { useState } from "react";
 import { ConnectButton } from "./ConnectButton";
 import { useWallet } from "../hooks/useWallet";
@@ -65,7 +65,7 @@ export function Header() {
         {wallet.available && wallet.info?.locked && !wallet.account && (
           <span
             className="badge badge-warn"
-            title="Open your Xian wallet extension and unlock it with your password to connect."
+            title="Open your Xian wallet and unlock it with your password to connect."
           >
             <Lock size={12} /> Wallet locked
           </span>
@@ -73,16 +73,26 @@ export function Header() {
         {chain.mismatch && (
           <span
             className="badge badge-danger"
-            title={`Wallet chain ${chain.walletChainId} ≠ RPC chain ${chain.rpcChainId}. Switch one of them before sending transactions.`}
+            title={`Wallet chain ${chain.walletChainId} ≠ RPC chain ${chain.rpcChainId}. Switch one of them, or disconnect the wallet and connect it again, before sending transactions.`}
           >
             <AlertTriangle size={12} /> Chain mismatch
           </span>
         )}
         {wallet.account ? (
-          <button className="btn btn-ghost mono" onClick={handleAddress} title="Copy address">
-            <WalletIcon size={14} />
-            <span>{copied ? "Copied!" : shortAddress(wallet.account)}</span>
-          </button>
+          <>
+            <button className="btn btn-ghost mono" onClick={handleAddress} title="Copy address">
+              <WalletIcon size={14} />
+              <span>{copied ? "Copied!" : shortAddress(wallet.account)}</span>
+            </button>
+            <button
+              className="icon-btn"
+              aria-label="Disconnect wallet"
+              title="Disconnect wallet"
+              onClick={() => wallet.disconnect()}
+            >
+              <LogOut size={16} />
+            </button>
+          </>
         ) : (
           <ConnectButton showIcon />
         )}

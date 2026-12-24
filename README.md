@@ -219,8 +219,8 @@ sending transactions.
   `validate_contracts.py` lint, compile, and bundle-hash checker.
 - `web/` — SnakX frontend (Vite + React + TypeScript). Talks to the
   canonical contract names (`con_pairs`, `con_dex`, `con_dex_helper`)
-  through `@xian-tech/client` for reads and the injected browser wallet
-  provider for writes. See [web/README.md](web/README.md) for route-level
+  through `@xian-tech/client` for reads and the connected wallet (extension
+  or WalletConnect) for writes. See [web/README.md](web/README.md) for route-level
   and wallet integration details.
 
 ## Contract Behavior Notes

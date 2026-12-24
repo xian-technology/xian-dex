@@ -36,6 +36,14 @@
      coding fonts (JetBrains Mono, Fira Code) — ligatures don't belong in a UI. */
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
     "Liberation Mono", "Courier New", monospace;
+
+  /* The wallet dialog of @xian-tech/web-kit. */
+  --xian-connect-surface: var(--bg-1);
+  --xian-connect-text: var(--fg);
+  --xian-connect-muted: var(--fg-soft);
+  --xian-connect-line: var(--line-strong);
+  --xian-connect-radius: var(--r-lg);
+  --xian-connect-font: var(--font-sans);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
