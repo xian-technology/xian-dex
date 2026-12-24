@@ -7,6 +7,8 @@ Current coverage:
 
 - pair creation and reserve setup
 - liquidity add/remove against a fee-on-transfer token
+- deposits with a fee-on-transfer token on either side of the pair, which keep
+  their value instead of giving part of it to the other providers
 - caller-order amount returns
 - minimum amount checks on actual received amounts
 - exact signed minimums across integer-precision liquidity, single-pair swaps,

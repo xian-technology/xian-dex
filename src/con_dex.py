@@ -187,6 +187,32 @@ lpToken: str = None):
 			return amountAOptimal, amountBDesired
 			
 			
+def deposit_into_pairs(pair: int, tokenA: str, tokenB: str, amountA: decimal, amountB: decimal):
+	# A token that takes a fee on transfers goes first. The other side then follows
+	# what arrived, or the depositor would give the difference to the pool.
+	feeA = fee_on_transfer_tokens[tokenA]
+	feeB = fee_on_transfer_tokens[tokenB]
+	if feeB and not feeA:
+		receivedB = transfer_into_pairs(tokenB, ctx.caller, amountB)
+		amountA = matching_amount(pair, tokenB, amountB, receivedB, tokenA, amountA)
+		return transfer_into_pairs(tokenA, ctx.caller, amountA), receivedB
+	receivedA = transfer_into_pairs(tokenA, ctx.caller, amountA)
+	if not feeB:
+		amountB = matching_amount(pair, tokenA, amountA, receivedA, tokenB, amountB)
+	return receivedA, transfer_into_pairs(tokenB, ctx.caller, amountB)
+
+
+def matching_amount(pair: int, token: str, sent: decimal, received: decimal, other: str, amount: decimal):
+	if received >= sent:
+		return amount
+	reserve, reserve_other, ignore = PAIRS().getReserves(pair)
+	if other < token:
+		reserve, reserve_other = reserve_other, reserve
+	if reserve == 0:
+		return amount
+	return normalize_token_amount(other, quote(received, reserve, reserve_other))
+
+
 @export
 def addLiquidity(
 	tokenA: str,
@@ -214,8 +240,7 @@ def addLiquidity(
 
 	pair = toks_to_pair[tokenA, tokenB]
 	
-	actual_amountA = transfer_into_pairs(tokenA, ctx.caller, amountA)
-	actual_amountB = transfer_into_pairs(tokenB, ctx.caller, amountB)
+	actual_amountA, actual_amountB = deposit_into_pairs(pair, tokenA, tokenB, amountA, amountB)
 	pairs.sync2(pair, actual_amountA, actual_amountB)
 	assert actual_amountA >= amountAMin, 'SNAKX: INSUFFICIENT_A_AMOUNT'
 	assert actual_amountB >= amountBMin, 'SNAKX: INSUFFICIENT_B_AMOUNT'

@@ -197,7 +197,13 @@ sending transactions.
 - **Fee-on-transfer support is bounded.** The router handles
   fee-on-transfer ingress and final output, but known fee-on-transfer
   bridge tokens must be flagged with `set_fee_on_transfer_token(...)` and
-  are then rejected in supporting multi-hop routes.
+  are then rejected in supporting multi-hop routes. The flag also matters for
+  tokens that are only traded: SnakX sells an unflagged one over the plain
+  route, which fails.
+- **Deposits follow the fee token.** `addLiquidity` moves a fee-on-transfer
+  token first and takes only as much of the other token as matches what
+  arrived. A first deposit has no pool price to follow and uses both amounts.
+  Two fee-on-transfer tokens are sent in full.
 
 ## Key Directories
 

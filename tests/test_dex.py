@@ -835,6 +835,96 @@ class TestDexRouter(unittest.TestCase):
         self.assertAmountEqual(reserves[0], "950")
         self.assertAmountEqual(reserves[1], "1000")
 
+    def deposit(self, token, amount, account, minimum=0):
+        """Offer amount of token and more currency-side token than the pool can use."""
+        return self.dex.addLiquidity(
+            tokenA=token[0],
+            tokenB=token[1],
+            amountADesired=amount[0],
+            amountBDesired=amount[1],
+            amountAMin=minimum,
+            amountBMin=minimum,
+            to=account,
+            deadline=self.deadline,
+            signer=account,
+            environment={"now": self.now},
+        )
+
+    def pool_with_fee_token(self, other):
+        pair_id, lp_token, _ = self.create_pair("con_tax_token", other)
+        self.dex.set_fee_on_transfer_token(
+            token="con_tax_token", enabled=True, signer=self.operator
+        )
+        self.deposit(("con_tax_token", other), (1000, 1000), self.lp)
+        return pair_id, lp_token
+
+    def pool_value(self, pair_id, lp_token, account):
+        """What the liquidity of account is worth, per side of the pool."""
+        pool = self.pairs.getPoolSnapshot(pair=pair_id)
+        share = lp_token.balance_of(address=account) / pool["totalSupply"]
+        return pool["reserve0"] * share, pool["reserve1"] * share
+
+    def test_deposit_with_a_fee_token_keeps_its_value(self):
+        # The fee token is token0 of the first pool and token1 of the second.
+        for other, fee_side in (("currency", 0), ("con_plain_mid", 1)):
+            with self.subTest(other=other):
+                pair_id, lp_token = self.pool_with_fee_token(other)
+                before = self.pool_value(pair_id, lp_token, self.lp)
+
+                taxed, plain, _ = self.deposit(
+                    ("con_tax_token", other), (95, 100), self.trader
+                )
+
+                # 95 of the fee token arrive as 90.25, which match 95 of the other.
+                self.assertAmountEqual(taxed, "90.25")
+                self.assertAmountEqual(plain, "95")
+                own = self.pool_value(pair_id, lp_token, self.trader)
+                self.assertAlmostEqual(own[fee_side], taxed, places=20)
+                self.assertAlmostEqual(own[1 - fee_side], plain, places=20)
+                after = self.pool_value(pair_id, lp_token, self.lp)
+                for old, new in zip(before, after):
+                    self.assertAlmostEqual(old, new, places=20)
+
+    def test_deposit_minimum_covers_the_side_that_follows_the_fee_token(self):
+        self.pool_with_fee_token("currency")
+        balance = self.currency.balance_of(address=self.trader, signer=self.operator)
+
+        with self.assertRaisesRegex(AssertionError, "INSUFFICIENT_B_AMOUNT"):
+            self.dex.addLiquidity(
+                tokenA="con_tax_token",
+                tokenB="currency",
+                amountADesired=95,
+                amountBDesired=100,
+                amountAMin=0,
+                amountBMin=96,
+                to=self.trader,
+                deadline=self.deadline,
+                signer=self.trader,
+                environment={"now": self.now},
+            )
+
+        self.assertAmountEqual(
+            self.currency.balance_of(address=self.trader, signer=self.operator), balance
+        )
+
+    def test_deposit_of_two_fee_tokens_sends_both_sides_in_full(self):
+        self.client.submit(TAXED_TOKEN, name="con_tax_two")
+        second = self.client.get_contract_proxy("con_tax_two")
+        for account in (self.lp, self.trader):
+            second.transfer(amount=5000, to=account, signer=self.operator)
+            second.approve(amount=5000, to="con_dex", signer=account)
+        self.dex.set_fee_on_transfer_token(
+            token="con_tax_two", enabled=True, signer=self.operator
+        )
+        pair_id, lp_token = self.pool_with_fee_token("con_tax_two")
+
+        taxed, other, _ = self.deposit(
+            ("con_tax_token", "con_tax_two"), (100, 100), self.trader
+        )
+
+        self.assertAmountEqual(taxed, "95")
+        self.assertAmountEqual(other, "95")
+
     def test_remove_liquidity_uses_actual_received_amounts(self):
         lp_token, pair_id = self.bootstrap_pair()
         added = self.dex.addLiquidity(
