@@ -185,7 +185,7 @@ export function SwapReviewModal({
               onClick={onConfirm}
               disabled={busy}
             >
-              {busy ? "Submitting…" : "Confirm Swap"}
+              {busy ? "Check your wallet…" : "Confirm Swap"}
             </button>
           </div>
         </div>

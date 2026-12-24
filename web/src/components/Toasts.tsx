@@ -14,6 +14,9 @@ function iconFor(t: Toast) {
   }
 }
 
+/** The wallet may be on a phone, where nothing opens by itself. */
+const PENDING_HINT = "Approve it in your wallet, then wait for the network.";
+
 export function Toasts() {
   const { toasts, dismiss } = useToasts();
   // Render the container even when empty so it stays a stable live region
@@ -25,7 +28,7 @@ export function Toasts() {
       aria-relevant="additions"
       aria-atomic="false"
     >
-      {toasts.map((t) => (
+      {toasts.map((t) => ({ ...t, message: t.message ?? (t.kind === "pending" ? PENDING_HINT : undefined) })).map((t) => (
         <div
           key={t.id}
           className={"toast toast-" + t.kind}

@@ -42,6 +42,8 @@
   --xian-connect-text: var(--fg);
   --xian-connect-muted: var(--fg-soft);
   --xian-connect-line: var(--line-strong);
+  --xian-connect-accent: var(--accent);
+  --xian-connect-accent-text: var(--bg-0);
   --xian-connect-radius: var(--r-lg);
   --xian-connect-font: var(--font-sans);
 }
@@ -1281,7 +1283,9 @@ button.badge:hover { filter: brightness(1.15); }
 
 @media (max-width: 720px) {
   .app-header { padding: 12px 16px; flex-wrap: wrap; gap: 12px; }
-  .header-left { gap: 12px; flex-wrap: wrap; }
+  /* Brand and wallet share the first row, the pages get their own. */
+  .header-left { display: contents; }
+  .nav-links { order: 1; width: 100%; justify-content: space-around; }
   .nav-links { padding: 3px; gap: 0; }
   .nav-link { padding: 6px 12px; font-size: 13px; }
   .app-main { padding: 20px 16px; }
@@ -1304,7 +1308,6 @@ button.badge:hover { filter: brightness(1.15); }
 @media (max-width: 480px) {
   .app-header { padding: 10px 12px; }
   .brand { font-size: 16px; }
-  .nav-links { width: 100%; justify-content: space-around; }
   .nav-link { flex: 1; text-align: center; padding: 8px 4px; }
   .header-right { flex-wrap: wrap; gap: 6px; }
   .app-main { padding: 14px 12px; }
