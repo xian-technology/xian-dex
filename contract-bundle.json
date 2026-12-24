@@ -7,7 +7,7 @@
   "description": "Canonical Xian AMM contracts owned by xian-dex.",
   "source": {
     "repo": "https://github.com/xian-technology/xian-dex",
-    "commit": "16882acd18f8100c59599da53a7790ba6670e95a"
+    "commit": "c472875f3753cfc7e1cc7e76ed6ca035feb1fbf7"
   },
   "contracts": [
     {
@@ -22,7 +22,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "sha256": "ec9cee10ac6b907fff8ecc54dfdad7fce0b0c841da96ee534ce7bde7c8258f61",
+      "sha256": "64d9acc42605df4bdca2916402f75d578ec9852ad0039c16f2602572d8a428f7",
       "deploy_order": 20,
       "default_chi": 50000
     },

@@ -257,7 +257,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "source_sha256": "ec9cee10ac6b907fff8ecc54dfdad7fce0b0c841da96ee534ce7bde7c8258f61",
+      "source_sha256": "64d9acc42605df4bdca2916402f75d578ec9852ad0039c16f2602572d8a428f7",
       "deploy_default": true,
       "description": "Preferred router for liquidity, quotes, and single- or multi-hop swaps.",
       "functions": [
