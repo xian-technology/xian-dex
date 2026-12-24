@@ -19,11 +19,12 @@ vi.mock("./wallet", () => ({ sendCall }));
 const estimateChi = vi.hoisted(() => vi.fn<(call?: unknown) => Promise<{ estimated: number; simulation: Record<string, unknown> }>>(
   async () => ({ estimated: 1_000, simulation: { status: 0 } })
 ));
+const call = vi.hoisted(() => vi.fn<(call: unknown) => Promise<unknown>>());
 const readPool = vi.hoisted(() => vi.fn<(method: string, kwargs: { pair: number }) => Promise<unknown>>());
 const getRpcEpoch = vi.hoisted(() => vi.fn(() => 0));
 
 vi.mock("./xian", () => ({
-  getClient: () => ({ getState, estimateChi, contract: () => ({ call: readPool }), getChainId: async () => CHAIN_ID }),
+  getClient: () => ({ getState, estimateChi, call, contract: () => ({ call: readPool }), getChainId: async () => CHAIN_ID }),
   getRpcEpoch
 }));
 vi.mock("./tokens", () => ({ getTokenInfo: async () => ({ precision: 8 }) }));
@@ -31,13 +32,18 @@ vi.mock("./tokens", () => ({ getTokenInfo: async () => ({ precision: 8 }) }));
 import { DEX_ROUTER } from "./constants";
 import {
   addLiquidity,
+  addLiquidityCall,
   approveToken,
   deadlineFromNow,
   estimateChiFor,
   getLpBalanceSnapshot,
   getPair,
+  feeTokensOf,
+  includeTransferFees,
   invalidatePairCache,
+  minimumsAfterFees,
   quoteSwap,
+  refreshSwapQuote,
   removeLiquidity,
   swap
 } from "./dex";
@@ -48,6 +54,7 @@ import { track } from "./txHistory";
 describe("DEX transaction helpers", () => {
   beforeEach(() => {
     sendCall.mockClear();
+    call.mockReset();
     readPool.mockReset();
     getState.mockReset();
     getState.mockResolvedValue(null);
@@ -94,7 +101,7 @@ describe("DEX transaction helpers", () => {
       deadline,
       supportingFeeOnTransfer: true
     };
-    const call = {
+    const swapCall = {
       contract: DEX_ROUTER,
       function: "swapExactTokensForTokensSupportingFeeOnTransferTokens",
       kwargs: {
@@ -110,8 +117,8 @@ describe("DEX transaction helpers", () => {
     it("supply the simulated chi of the selected router function plus 10", async () => {
       await swap(request, sender);
 
-      expect(estimateChi).toHaveBeenLastCalledWith({ ...call, sender: sender.expectedSender });
-      expect(sendCall).toHaveBeenCalledWith({ ...sender, ...call, chiSupplied: 1_010 });
+      expect(estimateChi).toHaveBeenLastCalledWith({ ...swapCall, sender: sender.expectedSender });
+      expect(sendCall).toHaveBeenCalledWith({ ...sender, ...swapCall, chiSupplied: 1_010 });
     });
 
     it.each([
@@ -122,7 +129,7 @@ describe("DEX transaction helpers", () => {
 
       await swap(request, sender);
 
-      expect(sendCall).toHaveBeenCalledWith({ ...sender, ...call });
+      expect(sendCall).toHaveBeenCalledWith({ ...sender, ...swapCall });
     });
   });
 
@@ -275,6 +282,105 @@ describe("DEX transaction helpers", () => {
     );
   });
 
+});
+
+describe("tokens that take a fee on transfers", () => {
+  const account = "a".repeat(64);
+  const pool = { token0: "con_fee", token1: "currency", reserve0: 1_000, reserve1: 1_000, totalSupply: 1_000 };
+
+  beforeEach(() => {
+    call.mockReset();
+    readPool.mockReset();
+    readPool.mockResolvedValue(pool);
+    invalidatePairCache();
+    getState.mockReset();
+    getState.mockImplementation(async (_contract, key, args) => {
+      if (key === "pairs_num") return 1;
+      return key === "fee_on_transfer_tokens" && args?.[0] === "con_fee" ? true : null;
+    });
+  });
+
+  const quoted = async () => (await quoteSwap("currency", "con_fee", "100", 30))!;
+
+  it("quotes what arrives after the fees, as the node simulates it", async () => {
+    call.mockResolvedValue({ __fixed__: "86.12" });
+    const quote = await quoted();
+
+    const priced = await includeTransferFees(quote, account);
+
+    expect(quote.amountOut).toBe("90.66108938");
+    expect(priced).toEqual({ quote: { ...quote, amountOut: "86.12" }, feeTokens: ["con_fee"], exact: true, problem: null });
+    expect(call).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      sender: account,
+      contract: DEX_ROUTER,
+      function: "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+      kwargs: expect.objectContaining({ amountIn: { __fixed__: "100" }, amountOutMin: { __fixed__: "0" }, to: account })
+    }));
+  });
+
+  it("says that the amount is not exact while the swap cannot be simulated", async () => {
+    const quote = await quoted();
+    call.mockRejectedValue(new Error("Not enough coins approved to send!"));
+
+    await expect(includeTransferFees(quote, null)).resolves.toEqual({ quote, feeTokens: ["con_fee"], exact: false, problem: null });
+    expect(call).not.toHaveBeenCalled();
+    await expect(includeTransferFees(quote, account)).resolves.toEqual({
+      quote, feeTokens: ["con_fee"], exact: false, problem: "Not enough coins approved to send!"
+    });
+  });
+
+  it("leaves a quote between ordinary tokens as it is", async () => {
+    getState.mockImplementation(async (_contract, key) => (key === "pairs_num" ? 1 : null));
+    const quote = await quoted();
+
+    await expect(includeTransferFees(quote, account)).resolves.toEqual({ quote, feeTokens: [], exact: true, problem: null });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("includes the fees again when it refreshes a quote", async () => {
+    const quote = await quoted();
+    call.mockResolvedValue({ __fixed__: "85" });
+
+    await expect(refreshSwapQuote(quote, getClient(), 30, account)).resolves.toMatchObject({ quote: { amountOut: "85" }, exact: true });
+    readPool.mockResolvedValue(null);
+    await expect(refreshSwapQuote(quote, getClient(), 30, account)).resolves.toBeNull();
+  });
+
+  it("names the fee tokens of a pair", async () => {
+    await expect(feeTokensOf(["currency", "con_fee"])).resolves.toEqual(["con_fee"]);
+  });
+
+  describe("minimums of a deposit", () => {
+    const plan = {
+      tokenA: "con_fee", tokenB: "currency", amountADesired: "95", amountBDesired: "100",
+      amountAMin: "94", amountBMin: "99", to: account, deadline: deadlineFromNow(15)
+    };
+    const terms = { slippageBps: 100, precisionA: null, precisionB: 2 };
+
+    it("follow what arrives after the fees", async () => {
+      call.mockResolvedValue([{ __fixed__: "90.25" }, { __fixed__: "95.55" }, { __fixed__: "92" }]);
+
+      await expect(minimumsAfterFees(plan, addLiquidityCall, terms)).resolves.toEqual({
+        ...plan, amountAMin: "89.3475", amountBMin: "94.59"
+      });
+      expect(call).toHaveBeenCalledExactlyOnceWith({
+        sender: account, ...addLiquidityCall({ ...plan, amountAMin: "0", amountBMin: "0" })
+      });
+    });
+
+    it("are whole numbers for tokens without decimals", async () => {
+      call.mockResolvedValue([{ __fixed__: "90" }, { __fixed__: "95" }, { __fixed__: "92" }]);
+
+      await expect(minimumsAfterFees(plan, addLiquidityCall, { slippageBps: 100, precisionA: 0, precisionB: 0 }))
+        .resolves.toMatchObject({ amountAMin: "89", amountBMin: "94" });
+    });
+
+    it("stay as they are for ordinary tokens", async () => {
+      await expect(minimumsAfterFees({ ...plan, tokenA: "con_other" }, addLiquidityCall, terms))
+        .resolves.toEqual({ ...plan, tokenA: "con_other" });
+      expect(call).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("chi estimate", () => {

@@ -7,7 +7,7 @@ import { useWallet } from "../hooks/useWallet";
 import { useRpcEpoch } from "../hooks/useRpcEpoch";
 import { getClient } from "../lib/xian";
 import { listAllPairs, getLpBalance, type PairInfo } from "../lib/dex";
-import { getTokenInfo, type TokenInfo, rememberToken } from "../lib/tokens";
+import { getTokenInfo, readCurrentBalances, type TokenInfo, rememberToken } from "../lib/tokens";
 import { formatCompact, formatNumber, shortAddress, copyToClipboard } from "../lib/format";
 
 interface TokenRow {
@@ -64,8 +64,16 @@ export default function Portfolio() {
               balance: Number(b.balance ?? 0)
             } as TokenRow;
           });
-        rows.sort((a, b) => b.balance - a.balance);
-        setTokens(rows);
+        const sorted = (list: TokenRow[]) => [...list].sort((a, b) => b.balance - a.balance);
+        setTokens(sorted(rows));
+        void readCurrentBalances(rows.map((row) => row.info.contract), wallet.account!, (contract, balance) => {
+          if (!cancel) {
+            setTokens((list) => sorted(list.map((row) =>
+              row.info.contract === contract ? { ...row, balance: Number(balance) } : row
+            )));
+          }
+          return !cancel;
+        });
       } catch {
         setTokens([]);
       }

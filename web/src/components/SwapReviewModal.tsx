@@ -3,7 +3,7 @@ import { X, Info, Loader2 } from "lucide-react";
 import { TokenIcon } from "./TokenIcon";
 import { estimateChiFor, type QuoteResult } from "../lib/dex";
 import type { TokenInfo } from "../lib/tokens";
-import { bpsToPercent, formatExecutionImpact, impactClassFor } from "../lib/format";
+import { bpsToPercent, formatExecutionImpact, formatNumber, impactClassFor } from "../lib/format";
 import { useModalBehavior } from "../hooks/useModalBehavior";
 
 interface Props {
@@ -109,8 +109,8 @@ export function SwapReviewModal({
               <TokenIcon token={fromToken} size={36} />
               <div>
                 <div className="muted small">You pay</div>
-                <div className="review-amount">
-                  {quote.amountIn} <span className="small">{fromToken.symbol}</span>
+                <div className="review-amount" title={quote.amountIn}>
+                  {formatNumber(quote.amountIn)} <span className="small">{fromToken.symbol}</span>
                 </div>
               </div>
             </div>
@@ -119,8 +119,8 @@ export function SwapReviewModal({
               <TokenIcon token={toToken} size={36} />
               <div>
                 <div className="muted small">You receive (≈)</div>
-                <div className="review-amount">
-                  {quote.amountOut} <span className="small">{toToken.symbol}</span>
+                <div className="review-amount" title={quote.amountOut}>
+                  {formatNumber(quote.amountOut)} <span className="small">{toToken.symbol}</span>
                 </div>
               </div>
             </div>

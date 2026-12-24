@@ -1,6 +1,7 @@
 import {
   DEFAULT_MAX_HOPS,
   deadlineFromNow,
+  minimumAmountOutV2,
   planXianDexV2ExactInSwap,
   planXianDexV2TokenApproval,
   selectBestXianDexV2ExactInRoute,
@@ -128,10 +129,12 @@ export async function getTradeFeeBps(account: string, client = getClient()): Pro
   }
 }
 
-export async function isFeeOnTransfer(token: string): Promise<boolean> {
-  const client = getClient();
-  const v = await client.getState(DEX_ROUTER, "fee_on_transfer_tokens", [token]);
-  return v === true;
+/** Those of the tokens that the DEX owner registered as taking a fee on transfers. */
+export async function feeTokensOf(tokens: string[], client = getClient()): Promise<string[]> {
+  const flags = await Promise.all(
+    tokens.map((token) => client.getState(DEX_ROUTER, "fee_on_transfer_tokens", [token]))
+  );
+  return tokens.filter((_, index) => flags[index] === true);
 }
 
 // ── Quoting ────────────────────────────────────────────────────
@@ -193,12 +196,47 @@ export async function quoteSwap(
   });
 }
 
+const ANY_OUTPUT_BPS = 10_000;
+const SIMULATION_MINUTES = 20;
+
+export interface PricedQuote {
+  quote: QuoteResult;
+  /** The tokens on the route that take a fee on transfers. */
+  feeTokens: string[];
+  /** Whether the output is what arrives after those fees. */
+  exact: boolean;
+  /** Why the node could not calculate the output after fees. */
+  problem: string | null;
+}
+
+/**
+ * The quote with the output that arrives after transfer fees. Every token sets
+ * its own rules, so the node simulates the swap. That needs the approval and
+ * the balance of the account; without them the output is the one before fees.
+ */
+export async function includeTransferFees(
+  quote: QuoteResult, account: string | null, client = getClient()
+): Promise<PricedQuote> {
+  const feeTokens = await feeTokensOf([quote.hops[0]!.fromToken, ...quote.hops.map((hop) => hop.toToken)], client);
+  if (!feeTokens.length || !account) return { quote, feeTokens, exact: !feeTokens.length, problem: null };
+  try {
+    const { call } = planXianDexV2ExactInSwap({
+      quote, recipient: account, slippageBps: ANY_OUTPUT_BPS, deadline: deadlineFromNow(SIMULATION_MINUTES),
+      routerContract: DEX_ROUTER, feeOnTransferTokens: feeTokens
+    });
+    const received = await client.call({ sender: account, ...call });
+    return { quote: { ...quote, amountOut: chainAmount(received) }, feeTokens, exact: true, problem: null };
+  } catch (error) {
+    return { quote, feeTokens, exact: false, problem: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export async function refreshSwapQuote(
-  quote: QuoteResult, client: ReturnType<typeof getClient>, feeBps: number
-): Promise<QuoteResult | null> {
+  quote: QuoteResult, client: ReturnType<typeof getClient>, feeBps: number, account: string
+): Promise<PricedQuote | null> {
   const pools = await Promise.all(quote.path.map((id) => getPair(id, client)));
   if (pools.some((pool) => pool === null)) return null;
-  return selectBestXianDexV2ExactInRoute({
+  const refreshed = selectBestXianDexV2ExactInRoute({
     pairs: pools.filter((pool): pool is PairInfo => pool !== null),
     fromToken: quote.hops[0]!.fromToken,
     toToken: quote.hops.at(-1)!.toToken,
@@ -206,6 +244,7 @@ export async function refreshSwapQuote(
     feeBps,
     maxHops: quote.path.length
   });
+  return refreshed && includeTransferFees(refreshed, account, client);
 }
 
 // ── Tx helpers ─────────────────────────────────────────────────
@@ -263,9 +302,8 @@ export interface AddLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function addLiquidity(args: AddLiquidityArgs, sender: DexSender): Promise<SendCallResult> {
-  return sendCall({
-    ...sender,
+export function addLiquidityCall(args: AddLiquidityArgs) {
+  return {
     contract: DEX_ROUTER,
     function: "addLiquidity",
     kwargs: {
@@ -278,7 +316,11 @@ export async function addLiquidity(args: AddLiquidityArgs, sender: DexSender): P
       to: args.to,
       deadline: args.deadline
     }
-  });
+  };
+}
+
+export function addLiquidity(args: AddLiquidityArgs, sender: DexSender): Promise<SendCallResult> {
+  return sendCall({ ...sender, ...addLiquidityCall(args) });
 }
 
 export interface RemoveLiquidityArgs {
@@ -291,9 +333,8 @@ export interface RemoveLiquidityArgs {
   deadline: XianDatetime;
 }
 
-export async function removeLiquidity(args: RemoveLiquidityArgs, sender: DexSender): Promise<SendCallResult> {
-  return sendCall({
-    ...sender,
+export function removeLiquidityCall(args: RemoveLiquidityArgs) {
+  return {
     contract: DEX_ROUTER,
     function: "removeLiquidity",
     kwargs: {
@@ -305,5 +346,29 @@ export async function removeLiquidity(args: RemoveLiquidityArgs, sender: DexSend
       to: args.to,
       deadline: args.deadline
     }
-  });
+  };
+}
+
+export function removeLiquidity(args: RemoveLiquidityArgs, sender: DexSender): Promise<SendCallResult> {
+  return sendCall({ ...sender, ...removeLiquidityCall(args) });
+}
+
+/**
+ * The plan of a deposit or withdrawal. When one of its tokens takes a fee on
+ * transfers, its minimums follow the amounts that the node simulates.
+ */
+export async function minimumsAfterFees<Plan extends AddLiquidityArgs | RemoveLiquidityArgs>(
+  plan: Plan,
+  toCall: (plan: Plan) => ReturnType<typeof addLiquidityCall | typeof removeLiquidityCall>,
+  terms: { slippageBps: number; precisionA: number | null; precisionB: number | null },
+  client = getClient()
+): Promise<Plan> {
+  if (!(await feeTokensOf([plan.tokenA, plan.tokenB], client)).length) return plan;
+  const anyAmount = toCall({ ...plan, amountAMin: "0", amountBMin: "0" });
+  const [amountA, amountB] = await client.call({ sender: plan.to, ...anyAmount }) as unknown[];
+  return {
+    ...plan,
+    amountAMin: minimumAmountOutV2(chainAmount(amountA), terms.slippageBps, terms.precisionA ?? 30),
+    amountBMin: minimumAmountOutV2(chainAmount(amountB), terms.slippageBps, terms.precisionB ?? 30)
+  };
 }

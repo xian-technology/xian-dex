@@ -140,6 +140,21 @@ export async function getBalance(contract: string, address: string): Promise<str
   }
 }
 
+/**
+ * Ask each token for the balance of the account. The index knows only what a
+ * token has stored, which can leave out rewards the account already owns.
+ * One after the other, because a node simulates only a few calls at once.
+ */
+export async function readCurrentBalances(
+  contracts: string[], address: string, onBalance: (contract: string, balance: string) => boolean
+): Promise<void> {
+  const client = getClient();
+  for (const contract of contracts) {
+    const balance = await client.getBalance(address, { contract }).then(chainAmount).catch(() => null);
+    if (balance !== null && !onBalance(contract, balance)) return;
+  }
+}
+
 export async function getAllowance(
   contract: string,
   owner: string,

@@ -484,6 +484,7 @@ input[type="number"]:focus-visible {
 .info-row.error { background: var(--danger-soft); color: var(--danger); }
 .info-row.danger { background: var(--danger-soft); color: var(--danger); }
 .info-row.warning { background: var(--warning-soft); color: var(--warning); }
+.info-row svg { flex-shrink: 0; }
 /* Inside a quote summary the container's gap already spaces rows. */
 .quote-summary .info-row { margin-top: 0; }
 
@@ -920,8 +921,11 @@ button.badge:hover { filter: brightness(1.15); }
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
   font-size: 14px;
 }
+.kv > :first-child { flex-shrink: 0; }
+.kv > :last-child { min-width: 0; overflow-wrap: anywhere; text-align: right; }
 
 /* ── Position list (portfolio) ──────────────────────────────── */
 

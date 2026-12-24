@@ -12,15 +12,19 @@ import { useToasts } from "../hooks/useToasts";
 import { useRpcEpoch } from "../hooks/useRpcEpoch";
 import {
   addLiquidity,
+  addLiquidityCall,
   approveToken,
   deadlineFromNow,
+  feeTokensOf,
   findDirectRoute,
   getLpBalanceSnapshot,
   getLpTokenName,
   getPairId,
   getPair,
   invalidatePairCache,
+  minimumsAfterFees,
   removeLiquidity,
+  removeLiquidityCall,
   type PairInfo
 } from "../lib/dex";
 import { getBalance, getTokenInfo, readAllowance, type TokenInfo } from "../lib/tokens";
@@ -54,6 +58,7 @@ export default function Liquidity() {
   const [balanceB, setBalanceB] = useState("0");
   const [lpBalanceInput, setLpBalanceInput] = useState("0");
   const [removeAmount, setRemoveAmount] = useState("");
+  const [feeTokens, setFeeTokens] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -110,6 +115,26 @@ export default function Liquidity() {
       cancel = true;
     };
   }, [tokenA, tokenB, reload, rpcEpoch]);
+
+  // tokens that take a fee on transfers
+  useEffect(() => {
+    let cancel = false;
+    setFeeTokens([]);
+    if (!tokenA || !tokenB) return;
+    feeTokensOf([tokenA.contract, tokenB.contract])
+      .then((tokens) => !cancel && setFeeTokens(tokens))
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [tokenA, tokenB, reload, rpcEpoch]);
+  const feeTerms = {
+    slippageBps: settings.slippageBps, precisionA: tokenA?.precision ?? null, precisionB: tokenB?.precision ?? null
+  };
+  const feeSymbols = [tokenA, tokenB]
+    .filter((token) => token && feeTokens.includes(token.contract))
+    .map((token) => token!.symbol)
+    .join(" and ");
 
   // balances
   useEffect(() => {
@@ -230,12 +255,13 @@ export default function Liquidity() {
       if (fixedUnits(approvedA) < fixedUnits(usedA) || fixedUnits(approvedB) < fixedUnits(usedB)) {
         throw new Error("Token allowance changed. Review the approvals and try again.");
       }
-      const result = await track(action, {
-        label: `Add ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "addLiquidity",
-      }, (sender) => addLiquidity({
+      const plan = await minimumsAfterFees({
         tokenA: tokenA.contract, tokenB: tokenB.contract, amountADesired: a, amountBDesired: b,
         amountAMin, amountBMin, to: action.expectedSender, deadline: deadlineFromNow(settings.deadlineMin),
-      }, sender));
+      }, addLiquidityCall, feeTerms, action.client);
+      const result = await track(action, {
+        label: `Add ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "addLiquidity",
+      }, (sender) => addLiquidity(plan, sender));
       const confirmed = result.status === "success";
       toasts.update(id, {
         kind: confirmed ? "success" : "info", title: confirmed ? "Liquidity added" : "Liquidity submitted",
@@ -283,13 +309,14 @@ export default function Liquidity() {
         throw new Error("The pool moved beyond your slippage limit. Review the updated quote.");
       }
       const tokenAisToken0 = pair.token0 === tokenA.contract;
-      const result = await track(action, {
-        label: `Remove ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "removeLiquidity",
-      }, (sender) => removeLiquidity({
+      const plan = await minimumsAfterFees({
         tokenA: tokenA.contract, tokenB: tokenB.contract, liquidity: lp,
         amountAMin: tokenAisToken0 ? min0 : min1, amountBMin: tokenAisToken0 ? min1 : min0,
         to: action.expectedSender, deadline: deadlineFromNow(settings.deadlineMin),
-      }, sender));
+      }, removeLiquidityCall, feeTerms, action.client);
+      const result = await track(action, {
+        label: `Remove ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "removeLiquidity",
+      }, (sender) => removeLiquidity(plan, sender));
       const confirmed = result.status === "success";
       toasts.update(id, {
         kind: confirmed ? "success" : "info", title: confirmed ? "Liquidity removed" : "Removal submitted",
@@ -426,6 +453,7 @@ export default function Liquidity() {
                       <strong>You're creating a new pool.</strong> The ratio you
                       deposit becomes the initial price for everyone. If it's
                       off-market, arbitrage bots will rebalance you at a loss.
+                      {feeSymbols && ` ${feeSymbols} takes its own fee on transfers, so less of it reaches the pool than you enter.`}
                     </div>
                   </div>
                   {a && b && (
@@ -463,6 +491,15 @@ export default function Liquidity() {
                     {formatNumber(pair.reserve1)} {tokenA.contract === pair.token0 ? tokenB.symbol : tokenA.symbol}
                   </span>
                 </div>
+                {feeSymbols && (
+                  <div className="info-row warning small">
+                    <Info size={12} />
+                    <div>
+                      {feeSymbols} takes its own fee on transfers, so less of it reaches the pool. Of the
+                      other token, only the matching amount is used.
+                    </div>
+                  </div>
+                )}
                 <div className="quote-row">
                   <span className="muted">Your share after deposit (est.)</span>
                   <span>
@@ -593,6 +630,13 @@ export default function Liquidity() {
                     </>
                   );
                 })()}
+              </div>
+            )}
+
+            {feeSymbols && pair && lp && (
+              <div className="info-row warning small">
+                <Info size={12} />
+                <div>{feeSymbols} takes its own fee on transfers, so you receive less {feeSymbols} than shown.</div>
               </div>
             )}
 

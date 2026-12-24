@@ -5,8 +5,7 @@ import {
   deadlineFromNow,
   minimumAmountOutV2,
   planXianDexV2ExactInSwap,
-  fixedUnits,
-  type XianDexV2ExactInQuote as QuoteResult
+  fixedUnits
 } from "@xian-tech/dex";
 import { TokenIcon } from "../components/TokenIcon";
 import { ConnectButton } from "../components/ConnectButton";
@@ -20,11 +19,12 @@ import { useRpcEpoch } from "../hooks/useRpcEpoch";
 import {
   approveToken,
   getTradeFeeBps,
+  includeTransferFees,
   invalidatePairCache,
-  isFeeOnTransfer,
   quoteSwap,
   refreshSwapQuote,
-  swap
+  swap,
+  type PricedQuote
 } from "../lib/dex";
 import { getTokenInfo, getAllowance, getBalance, readAllowance, type TokenInfo } from "../lib/tokens";
 import { DEX_ROUTER, INFINITE_APPROVAL_AMOUNT, NATIVE_TOKEN } from "../lib/constants";
@@ -111,12 +111,10 @@ export default function Swap() {
   const [pickFrom, setPickFrom] = useState(false);
   const [pickTo, setPickTo] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [latestQuote, setQuote] = useState<QuoteResult | null>(null);
+  const [priced, setPriced] = useState<PricedQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [feeBps, setFeeBps] = useState(30);
-  const [feeOnTransferIn, setFeeOnTransferIn] = useState(false);
-  const [hopFotFlags, setHopFotFlags] = useState<Map<string, boolean>>(new Map());
   const [hopTokens, setHopTokens] = useState<Map<string, TokenInfo>>(new Map());
   const [allowance, setAllowance] = useState("0");
   const [balanceFrom, setBalanceFrom] = useState("0");
@@ -125,6 +123,7 @@ export default function Swap() {
   const [reloadKey, setReloadKey] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
 
+  const latestQuote = priced?.quote;
   const quote = latestQuote && latestQuote.amountIn === positiveAmount(amountIn, fromToken?.precision)
     && latestQuote.hops[0]?.fromToken === fromToken?.contract
     && latestQuote.hops.at(-1)?.toToken === toToken?.contract && latestQuote.feeBps === feeBps
@@ -179,19 +178,16 @@ export default function Swap() {
     let cancel = false;
     (async () => {
       if (fromToken && wallet.account) {
-        const [bal, allow, fot] = await Promise.all([
+        const [bal, allow] = await Promise.all([
           getBalance(fromToken.contract, wallet.account),
-          getAllowance(fromToken.contract, wallet.account, DEX_ROUTER),
-          isFeeOnTransfer(fromToken.contract).catch(() => false)
+          getAllowance(fromToken.contract, wallet.account, DEX_ROUTER)
         ]);
         if (cancel) return;
         setBalanceFrom(bal);
         setAllowance(allow);
-        setFeeOnTransferIn(fot);
       } else {
         setBalanceFrom("0");
         setAllowance("0");
-        setFeeOnTransferIn(false);
       }
       if (toToken && wallet.account) {
         const bal = await getBalance(toToken.contract, wallet.account);
@@ -209,7 +205,7 @@ export default function Swap() {
   // quote
   useEffect(() => {
     let cancel = false;
-    setQuote(null);
+    setPriced(null);
     setQuoteError(null);
     // A cancelled in-flight quote skips its `finally`, so reset the flag here
     // or "Quoting…" sticks after the amount is cleared mid-fetch.
@@ -231,27 +227,18 @@ export default function Swap() {
         if (cancel) return;
         if (!q) {
           setQuoteError("No route exists between these tokens.");
-          setHopFotFlags(new Map());
           setHopTokens(new Map());
         } else {
-          setQuote(q);
-          // Hydrate hop token metadata + fee-on-transfer flags
-          const allHopTokens = [
-            fromToken.contract,
-            ...q.hops.map((h) => h.toToken)
-          ];
-          // Need FoT flag for every token except src (already known via feeOnTransferIn)
-          const fotTargets = q.hops.map((h) => h.toToken);
-          const [fotEntries, infoEntries] = await Promise.all([
+          const [withFees, infoEntries] = await Promise.all([
+            includeTransferFees(q, wallet.account),
             Promise.all(
-              fotTargets.map(async (t) => [t, await isFeeOnTransfer(t).catch(() => false)] as const)
-            ),
-            Promise.all(
-              allHopTokens.map(async (t) => [t, await getTokenInfo(t).catch(() => null)] as const)
+              [fromToken.contract, ...q.hops.map((h) => h.toToken)].map(
+                async (t) => [t, await getTokenInfo(t).catch(() => null)] as const
+              )
             )
           ]);
           if (cancel) return;
-          setHopFotFlags(new Map(fotEntries));
+          setPriced(withFees);
           setHopTokens(new Map(infoEntries.filter((e): e is readonly [string, TokenInfo] => e[1] != null)));
         }
       } catch (e) {
@@ -264,7 +251,7 @@ export default function Swap() {
       cancel = true;
       clearTimeout(handle);
     };
-  }, [fromToken, toToken, amountIn, feeBps, reloadKey, rpcEpoch]);
+  }, [fromToken, toToken, amountIn, feeBps, wallet.account, reloadKey, rpcEpoch]);
 
   // Mirror the current selection into the URL (so it stays shareable).
   useEffect(() => {
@@ -304,19 +291,11 @@ export default function Swap() {
   const priceImpactClass =
     priceImpactPct >= 5 ? "danger" : priceImpactPct >= 1.5 ? "warning" : "muted";
 
-  const intermediateTokens = quote?.hops.slice(0, -1).map((h) => h.toToken) ?? [];
-  const blockedIntermediate = intermediateTokens.find((t) => hopFotFlags.get(t));
-  const destFot = !!toToken && hopFotFlags.get(toToken.contract) === true;
-  const useSupporting = feeOnTransferIn || destFot;
+  const feeTokens = quote ? priced!.feeTokens : [];
+  const exact = !!quote && priced!.exact;
+  const blockedIntermediate = quote?.hops.slice(0, -1).map((h) => h.toToken).find((t) => feeTokens.includes(t));
+  const symbolOf = (contract: string) => hopTokens.get(contract)?.symbol ?? contract.slice(0, 6);
   const isMultiHop = (quote?.hops.length ?? 0) > 1;
-
-  function feeOnTransferTokens(): string[] {
-    const tokens = [...hopFotFlags.entries()]
-      .filter(([, flagged]) => flagged)
-      .map(([token]) => token);
-    if (feeOnTransferIn && fromToken) tokens.push(fromToken.contract);
-    return tokens;
-  }
 
   async function handleApprove() {
     if (!fromToken || !quote || !wallet.account) return;
@@ -376,8 +355,9 @@ export default function Swap() {
       if (fixedUnits(allowanceNow) < fixedUnits(quote.amountIn)) {
         throw new Error("Token allowance changed. Review the approval and try again.");
       }
-      const refreshed = await refreshSwapQuote(quote, action.client, currentFee);
-      if (!refreshed || refreshed.amountIn !== quote.amountIn || fixedUnits(refreshed.amountOut) < fixedUnits(minOut)) {
+      const refreshed = await refreshSwapQuote(quote, action.client, currentFee, action.expectedSender);
+      if (refreshed?.problem) throw new Error(refreshed.problem);
+      if (!refreshed || refreshed.quote.amountIn !== quote.amountIn || fixedUnits(refreshed.quote.amountOut) < fixedUnits(minOut)) {
         invalidatePairCache();
         setReloadKey((k) => k + 1);
         throw new Error("The pool moved beyond your slippage limit. Review the updated quote.");
@@ -387,8 +367,7 @@ export default function Swap() {
         recipient: action.expectedSender,
         slippageBps: settings.slippageBps,
         deadline: deadlineFromNow(settings.deadlineMin),
-        feeOnTransferTokens: feeOnTransferTokens(),
-        supportingFeeOnTransfer: useSupporting
+        feeOnTransferTokens: feeTokens
       };
       const fn = planXianDexV2ExactInSwap(request).call.function;
       const result = await track(
@@ -511,7 +490,7 @@ export default function Swap() {
             <div className="quote-row">
               <span className="muted">Min received ({(settings.slippageBps / 100).toFixed(2)}% slippage)</span>
               <span>
-                <strong>{minOut}</strong> {toToken?.symbol}
+                {exact ? <><strong>{minOut}</strong> {toToken?.symbol}</> : "after approval"}
               </span>
             </div>
             <div className="quote-row">
@@ -530,8 +509,7 @@ export default function Swap() {
                 {[fromToken?.contract, ...quote.hops.map((h) => h.toToken)]
                   .filter((c): c is string => !!c)
                   .map((c, i, arr) => {
-                    const tok = hopTokens.get(c);
-                    const sym = tok?.symbol ?? c.slice(0, 6);
+                    const sym = symbolOf(c);
                     return (
                       <span key={i} className="route-step">
                         <span className="route-token">{sym}</span>
@@ -546,16 +524,26 @@ export default function Swap() {
                 <Info size={11} /> {quote.hops.length} hops · best route auto-selected
               </div>
             )}
-            {useSupporting && (
-              <div className="quote-note warning small">
-                <Info size={12} /> Using fee-on-transfer path
-                {destFot && !feeOnTransferIn ? " (output token)" : ""}.
+            {feeTokens.length > 0 && (
+              <div className="info-row warning small">
+                <Info size={12} />
+                <div>
+                  {feeTokens.map(symbolOf).join(" and ")} takes its own fee when it is traded.{" "}
+                  {exact
+                    ? "The amounts above already include it."
+                    : "You receive less than shown. The exact amount appears once your wallet is connected and the token is approved."}
+                </div>
               </div>
             )}
             {blockedIntermediate && (
               <div className="info-row danger small">
                 <Info size={12} /> Route blocked: intermediate token{" "}
                 <span className="mono">{blockedIntermediate}</span> is fee-on-transfer.
+              </div>
+            )}
+            {!needsApproval && !insufficient && !blockedIntermediate && priced?.problem && (
+              <div className="info-row danger small">
+                <Info size={12} /> This swap would fail: {txFailureMessage(priced.problem)}
               </div>
             )}
             {priceImpactPct >= 5 && (
@@ -588,6 +576,10 @@ export default function Swap() {
           <button className="btn btn-primary btn-block" onClick={handleApprove} disabled={busy}>
             {busy ? "Approving…" : `Approve ${fromToken.symbol}`}
           </button>
+        ) : !exact ? (
+          <button className="btn btn-primary btn-block" disabled>
+            Swap unavailable
+          </button>
         ) : (
           <button
             className={
@@ -618,8 +610,7 @@ export default function Swap() {
                 slippageBps: settings.slippageBps,
                 deadline: deadlineFromNow(settings.deadlineMin),
                 routerContract: DEX_ROUTER,
-                feeOnTransferTokens: feeOnTransferTokens(),
-                supportingFeeOnTransfer: useSupporting
+                feeOnTransferTokens: feeTokens
               }).call
             : null
         }
@@ -629,7 +620,7 @@ export default function Swap() {
           await handleSwap();
           setReviewOpen(false);
         }}
-        hopTokenSymbol={(c) => hopTokens.get(c)?.symbol ?? c.slice(0, 6)}
+        hopTokenSymbol={symbolOf}
       />
 
       <TokenSelectorModal
