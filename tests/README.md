@@ -1,9 +1,19 @@
 # Tests
 
-This package has package-local integration coverage for the router and pair
-contracts.
+## Purpose
 
-Current coverage:
+Tests of the DEX contracts and of the script that deploys them. They run the
+contracts in the native VM.
+
+## Contents
+
+- `test_dex.py` — pairs, router, LP tokens and fees
+- `test_dex_helper.py`, `test_amount_in.py` — one-call trades and exact quotes
+- `test_lp_canonical_accounts.py`, `test_owner.py` — account spelling and owner rights
+- `test_interface_manifest.py` — exported functions against the published interface
+- `test_bootstrap_dex.py` — the deployment script
+
+## Coverage
 
 - pair creation and reserve setup
 - liquidity add/remove against a fee-on-transfer token
@@ -44,6 +54,8 @@ flowchart LR
   LPTests --> Pytest
   FeeTests --> Pytest
 ```
+
+## Next
 
 Still worth adding:
 
