@@ -1,0 +1,27 @@
+# Changelog
+
+The headings set the next version, see the
+[changelog rules](https://github.com/xian-technology/xian-meta/blob/main/docs/REPO_CONVENTIONS.md#changelog).
+Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/releases).
+
+## Unreleased
+
+### Added
+
+- SnakX works with a wallet on the phone through WalletConnect.
+- The owner can hand the DEX over to a successor, who has to accept.
+- The contracts take their owner when they are deployed, so they can be part
+  of a genesis.
+- The router notices by itself that a token takes a fee on transfers.
+
+### Changed
+
+- A swap supplies 10 chi more than its simulated cost, because swaps that land
+  first can raise it.
+
+### Fixed
+
+- Adding liquidity with a fee token takes only the matching amount of the
+  other token.
+- SnakX quotes and trades fee tokens with the amount that arrives. These
+  trades failed with the usual slippage setting.

@@ -17,6 +17,12 @@ jobs:
         with:
           path: xian-dex
 
+      - name: Read release notes
+        id: notes
+        uses: xian-technology/xian-meta/.github/actions/release-notes@c9971a845320d885aacc4932731b96a7df353261 # main
+        with:
+          file: xian-dex/CHANGELOG.md
+
       - name: Check out pinned xian-js
         uses: actions/checkout@v7
         with:
@@ -133,9 +139,10 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ steps.notes.outputs.notes }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             xian-dex/release-dist/* \
             --repo "${GITHUB_REPOSITORY}" \
             --title "xian-dex ${GITHUB_REF_NAME#v}" \
-            --generate-notes
+            --notes "$RELEASE_NOTES" --generate-notes
