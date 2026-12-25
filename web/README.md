@@ -14,7 +14,8 @@ Vite + React 19 + TypeScript, no Tailwind).
   deterministic exact-in route quotes, price impact, slippage/deadline, and
   approval/swap call planning. Swaps and liquidity operations carry decimal
   text from entry to wallet signing. The quote uses each token's exported
-  precision, and the swap review shows the exact input and minimum output.
+  precision. The swap review shows the exact minimum output; it rounds the
+  other amounts, with the exact ones in their tooltips.
   Limited approvals cover the requested amount.
 - **`@xian-tech/web-kit`** — wallet writes go through the browser extension or
   a wallet on the phone (`xian_sendCall`, `xian_requestAccounts`, etc.)

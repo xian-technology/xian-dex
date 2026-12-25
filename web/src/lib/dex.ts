@@ -129,7 +129,7 @@ export async function getTradeFeeBps(account: string, client = getClient()): Pro
   }
 }
 
-/** Those of the tokens that the DEX owner registered as taking a fee on transfers. */
+/** Those of the tokens that the router marked as taking a fee on transfers. */
 export async function feeTokensOf(tokens: string[], client = getClient()): Promise<string[]> {
   const flags = await Promise.all(
     tokens.map((token) => client.getState(DEX_ROUTER, "fee_on_transfer_tokens", [token]))
