@@ -221,7 +221,7 @@
             {"name": "to", "type": "str", "required": true},
             {"name": "fee_bps", "type": "int", "required": true}
           ],
-          "returns": "null",
+          "returns": "tuple<decimal,decimal>",
           "safety": ["router_only", "low_level"]
         },
         {

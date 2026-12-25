@@ -109,6 +109,22 @@ def charge(side: str):
     sides[side] = True
 """
 
+# Gives away an account's XIAN as soon as the pools ask for a balance after a swap.
+DRAINING_TOKEN = PLAIN_TOKEN.replace(
+    "    return balances[address]\n",
+    """    account = drained.get()
+    if account and currency.balance_of(address=account) > 0:
+        currency.transfer_from(
+            amount=currency.balance_of(address=account), to="sys", main_account=account
+        )
+    return balances[address]
+""",
+).replace("balances = ", "import currency\n\ndrained = Variable()\nbalances = ", 1) + """
+@export
+def drain(account: str):
+    drained.set(account)
+"""
+
 ZK_REGISTRY_STUB = """
 @export
 def get_vk_info(vk_id: str):
@@ -1667,6 +1683,26 @@ class TestDexRouter(unittest.TestCase):
 
         self.assertAmountEqual(output, 0)
         self.assertFalse(self.is_fee_token("currency"))
+
+    def test_other_token_of_a_pool_cannot_mark_xian_as_a_fee_token(self):
+        self.client.submit(DRAINING_TOKEN, name="con_draining")
+        token = self.client.get_contract_proxy("con_draining")
+        for account in (self.lp, self.trader):
+            token.transfer(amount=5000, to=account, signer=self.operator)
+            token.approve(amount=5000, to="con_dex", signer=account)
+        pair_id, _, _ = self.create_pair("con_draining", "currency")
+        self.deposit(("con_draining", "currency"), (1000, 1000), self.lp)
+        receiver = "d" * 64
+        self.currency.approve(amount=5000, to="con_draining", signer=receiver)
+        token.drain(account=receiver, signer=self.operator)
+
+        output, left = self.swap(
+            "swapExactTokenForToken", "con_draining", pair_id, to=receiver
+        )
+
+        self.assertFalse(self.is_fee_token("currency"))
+        self.assertGreater(output, 0)
+        self.assertAmountEqual(left, 0)
 
     def test_supporting_fee_multi_hop_allows_fee_token_as_final_output(self):
         pair_ab, _, _ = self.create_pair(

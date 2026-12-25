@@ -426,11 +426,10 @@ def swap_to_recipient(pair: int, src: str, amount: decimal, minimum: decimal, to
 	token0 = pairsmap[pair, "token0"]
 	order = src == token0
 	token_out = pairsmap[pair, "token1"] if order else token0
-	balance_before = actual_balance(token_out, to)
 	out0 = 0 if order else amount
 	out1 = amount if order else 0
-	PAIRS().routerSwap(pair, out0, out1, to, fee_bps)
-	received = actual_balance(token_out, to) - balance_before
+	received0, received1 = PAIRS().routerSwap(pair, out0, out1, to, fee_bps)
+	received = received1 if order else received0
 	assert received >= minimum, "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT"
 	# The pools hold the output already, so sending it to them changes no balance.
 	if to != DEX_PAIRS:

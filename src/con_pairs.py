@@ -361,6 +361,15 @@ def safeTransferFromPair(pair: int, token: str, to: str, value: decimal):
 	return False
 
 
+def pay_from_pair(pair: int, token: str, to: str, value: decimal):
+	# Measured around this one transfer: only the token's own code runs in between,
+	# so the other token of the pair cannot make its receiver look short-changed.
+	t = load_token(token)
+	balance_before = t.balance_of(to) or 0
+	safeTransferFromPair(pair, token, to, value)
+	return (t.balance_of(to) or 0) - balance_before
+
+
 def safeTransferFromPairToPair(pair: int, token: str, to: int, value: decimal):
 	locked_assert(value >= 0 and value <= MAXIMUM_BALANCE, 'p2p Invalid value!')
 
@@ -556,16 +565,17 @@ def swap_impl(pair: int, amount0Out: decimal, amount1Out: decimal, to: Any, fee_
 	locked_assert(amount0Out > 0 or amount1Out > 0, 'SNAKX: INSUFFICIENT_OUTPUT_AMOUNT')
 	locked_assert(amount0Out < reserve0 and amount1Out < reserve1, 'SNAKX: INSUFFICIENT_LIQUIDITY')
 	
+	received0 = received1 = 0
 	if amount0Out > 0:
 		if to_pair:
 			safeTransferFromPairToPair(pair, token0, to, amount0Out)
 		else:
-			safeTransferFromPair(pair, token0, to, amount0Out)
+			received0 = pay_from_pair(pair, token0, to, amount0Out)
 	if amount1Out > 0:
 		if to_pair:
 			safeTransferFromPairToPair(pair, token1, to, amount1Out)
 		else:
-			safeTransferFromPair(pair, token1, to, amount1Out)
+			received1 = pay_from_pair(pair, token1, to, amount1Out)
 	balance0 = pairs[pair, "balance0"]
 	balance1 = pairs[pair, "balance1"]
 	amount0In = balance0 - (reserve0 - amount0Out) if balance0 > reserve0 - amount0Out else 0
@@ -586,6 +596,7 @@ def swap_impl(pair: int, amount0Out: decimal, amount1Out: decimal, to: Any, fee_
 		"to": to})
 		
 	LOCK.set(False)
+	return received0, received1
 
 #noreentry
 @export
@@ -683,7 +694,7 @@ def swapToPair(pair: int, amount0Out: decimal, amount1Out: decimal, to: int):
 @export
 def routerSwap(pair: int, amount0Out: decimal, amount1Out: decimal, to: str, fee_bps: int):
 	assert ctx.caller == DEX_ROUTER, "SNAKX: FORBIDDEN"
-	swap_impl(pair, amount0Out, amount1Out, to, fee_bps, False)
+	return swap_impl(pair, amount0Out, amount1Out, to, fee_bps, False)
 
 
 @export
