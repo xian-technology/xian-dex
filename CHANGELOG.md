@@ -25,3 +25,5 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
   other token.
 - SnakX quotes and trades fee tokens with the amount that arrives. These
   trades failed with the usual slippage setting.
+- SnakX counts the protocol fee into a withdrawal. In a pool with much trading,
+  withdrawals failed with the usual slippage setting.

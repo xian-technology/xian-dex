@@ -362,6 +362,42 @@ class TestDexRouter(unittest.TestCase):
         self.assertIsNotNone(snapshot["creationTime"])
         self.assertIsNone(self.pairs.getPoolSnapshot(pair=pair + 1))
 
+    def test_pool_snapshot_prices_a_withdrawal_after_trading(self):
+        pair, lp_token, _ = self.create_pair("con_plain_mid", "currency")
+        self.deposit(("con_plain_mid", "currency"), (1000, 1000), self.lp)
+        lp_token.approve(amount=200, to="con_dex", signer=self.lp)
+
+        def pending():
+            supply = self.pairs.getPoolSnapshot(pair=pair)["totalSupply"]
+            return supply - lp_token.get_metadata()["total_supply"]
+
+        for protocol_fee in (True, False):
+            with self.subTest(protocol_fee=protocol_fee):
+                self.pairs.enableFee(en=protocol_fee, signer=self.operator)
+                self.assertEqual(pending(), 0)
+                # Settle the fee baseline, then earn fees that are not minted yet.
+                self.deposit(("con_plain_mid", "currency"), (100, 100), self.lp)
+                for source in ("currency", "con_plain_mid") * 4:
+                    self.swap("swapExactTokenForToken", source, pair, amount=300)
+
+                pool = self.pairs.getPoolSnapshot(pair=pair)
+                self.assertEqual(pending() > 0, protocol_fee)
+                received = self.dex.removeLiquidity(
+                    tokenA="con_plain_mid",
+                    tokenB="currency",
+                    liquidity=100,
+                    amountAMin=0,
+                    amountBMin=0,
+                    to=self.lp,
+                    deadline=self.deadline,
+                    signer=self.lp,
+                    environment={"now": self.now},
+                )
+
+                for paid, reserve in zip(received, ("reserve0", "reserve1")):
+                    self.assertAmountEqual(paid, 100 * pool[reserve] / pool["totalSupply"])
+                self.swap("swapExactTokenForToken", "currency", pair)
+
     def test_all_swap_routes_preserve_fractional_minimum_for_integer_output(self):
         token, pair, _, _ = self.bootstrap_integer_pair()
         bridge, _, _ = self.create_pair("con_plain_mid", "currency")
@@ -1221,6 +1257,7 @@ class TestDexRouter(unittest.TestCase):
             environment={"now": self.now},
         )
 
+        k_after_swap = self.reserve_product(pair)
         self.dex.addLiquidity(
             tokenA="currency",
             tokenB="con_plain_mid",
@@ -1238,7 +1275,12 @@ class TestDexRouter(unittest.TestCase):
             address="sys",
             signer=self.operator,
         )
-        self.assertGreater(owner_lp_after, owner_lp_before)
+        # A sixth of the growth of rootK goes to the owner.
+        root, root_last = float(k_after_swap) ** 0.5, 1000
+        self.assertAmountEqual(
+            owner_lp_after - owner_lp_before,
+            1000 * (root - root_last) / (5 * root + root_last),
+        )
 
     def test_protocol_fee_can_be_disabled_without_owner_liquidity_mint(self):
         pair, lp_token, _ = self.create_pair(

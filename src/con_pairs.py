@@ -493,12 +493,15 @@ def getPoolSnapshot(pair: int):
 	token0 = pairs[pair, "token0"]
 	if not token0:
 		return None
+	reserve0 = pairs[pair, "reserve0"]
+	reserve1 = pairs[pair, "reserve1"]
 	return {
 		"token0": token0,
 		"token1": pairs[pair, "token1"],
-		"reserve0": pairs[pair, "reserve0"],
-		"reserve1": pairs[pair, "reserve1"],
-		"totalSupply": pairs[pair, "totalSupply"],
+		"reserve0": reserve0,
+		"reserve1": reserve1,
+		# The supply that a deposit or withdrawal is shared by, after the protocol fee.
+		"totalSupply": pairs[pair, "totalSupply"] + pending_fee_liquidity(pair, reserve0, reserve1),
 		"blockTimestampLast": pairs[pair, "blockTimestampLast"],
 		"creationTime": pairs[pair, "creationTime"],
 	}
@@ -516,27 +519,27 @@ def internal_update(pair: int, balance0: decimal, balance1: decimal):
 	Sync({"pair":pair,"reserve0":balance0,"reserve1":balance1})
 #emit
 
+# What the protocol earned since the last deposit or withdrawal, in new liquidity.
+# Without the fee, kLast is 0 or belongs to an earlier epoch.
+def pending_fee_liquidity(pair: int, reserve0: decimal, reserve1: decimal):
+	kLast = pairs[pair, "kLast"]
+	if kLast == 0 or pairs[pair, "feeEpoch"] != fee_epoch.get():
+		return 0
+	rootK = sqrt(reserve0 * reserve1)
+	rootKLast = sqrt(kLast)
+	if rootK <= rootKLast:
+		return 0
+	return pairs[pair, "totalSupply"] * (rootK - rootKLast) / (rootK * 5 + rootKLast)
+
 def internal_mintFee(pair: int, reserve0: decimal, reserve1: decimal):
-	feeOn = feeTo.get() != False
+	liquidity = pending_fee_liquidity(pair, reserve0, reserve1)
+	if liquidity > 0:
+		internal_mint(pair, feeTo.get(), liquidity)
 	epoch = fee_epoch.get()
 	if pairs[pair, "feeEpoch"] != epoch:
 		pairs[pair, "feeEpoch"] = epoch
-		pairs[pair, "kLast"] = reserve0 * reserve1 if feeOn else 0.0
-		return feeOn
-	kLast = pairs[pair, "kLast"]
-	if (feeOn):
-		if (kLast != 0):
-			rootK = sqrt(reserve0 * reserve1)
-			rootKLast = sqrt(kLast)
-			if (rootK > rootKLast):
-				numerator = pairs[pair, "totalSupply"] * (rootK - rootKLast)
-				denominator = rootK * 5 + rootKLast
-				liquidity = numerator / denominator
-				if (liquidity > 0):
-					internal_mint(pair, feeTo.get(), liquidity)
-	elif(kLast != 0): 
 		pairs[pair, "kLast"] = 0.0
-	return feeOn
+	return feeTo.get() != False
 
 def internal_burn(pair: int, src: str, value: decimal):
 	pairs[pair, "totalSupply"] = pairs[pair, "totalSupply"] - value
