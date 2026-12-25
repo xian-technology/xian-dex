@@ -47,7 +47,7 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "source_sha256": "dc1e6fd9fb059f53f96ebeb627c8f32b772347de5ce552f34796a839fd9574ba",
+      "source_sha256": "e6d0bacdb5078e6c1f9f19ce623e2e1811ae794139c5c0a939d11e29a075b741",
       "deploy_default": true,
       "description": "Pair factory, reserve accounting, pair swaps, and LP-token binding.",
       "functions": [
@@ -257,7 +257,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "source_sha256": "83297e64f27cd0dc3c87d49a0e1bf7990897745e8f00e8c9e234584897441d9d",
+      "source_sha256": "4b04da1d3b304bac597fbceab8dd8d6279030bd592150f6e7b0a579873fad699",
       "deploy_default": true,
       "description": "Preferred router for liquidity, quotes, and single- or multi-hop swaps.",
       "functions": [
