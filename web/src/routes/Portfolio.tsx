@@ -28,8 +28,9 @@ interface PositionRow {
 export default function Portfolio() {
   const wallet = useWallet();
   const rpcEpoch = useRpcEpoch();
-  const [tokens, setTokens] = useState<TokenRow[]>([]);
-  const [positions, setPositions] = useState<PositionRow[]>([]);
+  // null: the node did not answer, or keeps no index of the balances.
+  const [tokens, setTokens] = useState<TokenRow[] | null>([]);
+  const [positions, setPositions] = useState<PositionRow[] | null>([]);
   // Start in "loading" so the first authenticated paint doesn't flash the
   // "no tokens" empty state before the fetch effect kicks in.
   const [loading, setLoading] = useState(true);
@@ -68,14 +69,14 @@ export default function Portfolio() {
         setTokens(sorted(rows));
         void readCurrentBalances(rows.map((row) => row.info.contract), wallet.account!, (contract, balance) => {
           if (!cancel) {
-            setTokens((list) => sorted(list.map((row) =>
+            setTokens((list) => list && sorted(list.map((row) =>
               row.info.contract === contract ? { ...row, balance: Number(balance) } : row
             )));
           }
           return !cancel;
         });
       } catch {
-        setTokens([]);
+        if (!cancel) setTokens(null);
       }
 
       try {
@@ -116,7 +117,7 @@ export default function Portfolio() {
         positionRows.sort((a, b) => b.share - a.share);
         setPositions(positionRows);
       } catch {
-        setPositions([]);
+        if (!cancel) setPositions(null);
       } finally {
         if (!cancel) setLoading(false);
       }
@@ -167,10 +168,12 @@ export default function Portfolio() {
         <div className="card">
           <div className="card-header">
             <h3>Token balances</h3>
-            {tokens.length > 0 && <span className="muted small">{tokens.length} tokens</span>}
+            {tokens && tokens.length > 0 && <span className="muted small">{tokens.length} tokens</span>}
           </div>
-          {loading && tokens.length === 0 ? (
+          {loading && !tokens?.length ? (
             <div className="muted center pad">Loading…</div>
+          ) : !tokens ? (
+            <div className="muted center pad">This node could not list your tokens.</div>
           ) : tokens.length === 0 ? (
             <div className="muted center pad">No tokens with a positive balance.</div>
           ) : (
@@ -199,8 +202,10 @@ export default function Portfolio() {
             <h3>Liquidity positions</h3>
             <Link to="/liquidity" className="link small">+ Add liquidity</Link>
           </div>
-          {loading && positions.length === 0 ? (
+          {loading && !positions?.length ? (
             <div className="muted center pad">Loading…</div>
+          ) : !positions ? (
+            <div className="muted center pad">The node did not answer.</div>
           ) : positions.length === 0 ? (
             <div className="muted center pad">
               No LP positions.{" "}

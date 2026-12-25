@@ -25,6 +25,7 @@ export default function Pools() {
   const [pairs, setPairs] = useState<EnrichedPair[]>([]);
   const [lpBalances, setLpBalances] = useState<Map<number, number>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("tvl");
   const [reloadKey, setReloadKey] = useState(0);
@@ -37,6 +38,7 @@ export default function Pools() {
   useEffect(() => {
     let cancel = false;
     setLoading(true);
+    setFailed(false);
     (async () => {
       const all = await listAllPairs();
       const enriched = await Promise.all(
@@ -51,8 +53,13 @@ export default function Pools() {
       );
       if (cancel) return;
       setPairs(enriched.filter((x): x is EnrichedPair => x != null));
-      setLoading(false);
-    })();
+    })()
+      .catch(() => {
+        if (!cancel) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancel) setLoading(false);
+      });
     return () => {
       cancel = true;
     };
@@ -188,6 +195,8 @@ export default function Pools() {
 
       {loading ? (
         <div className="empty">Loading pools…</div>
+      ) : failed ? (
+        <div className="empty">The node did not answer. Refresh, or choose another node in the settings.</div>
       ) : filtered.length === 0 ? (
         <div className="empty">
           {pairs.length === 0

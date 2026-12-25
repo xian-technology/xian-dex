@@ -27,3 +27,5 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
   trades failed with the usual slippage setting.
 - SnakX counts the protocol fee into a withdrawal. In a pool with much trading,
   withdrawals failed with the usual slippage setting.
+- SnakX says when the node does not answer. The pools page loaded forever, a
+  pool was "not found" and the portfolio looked empty.

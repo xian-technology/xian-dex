@@ -32,6 +32,7 @@ export default function PairDetail() {
   const [token1, setToken1] = useState<TokenInfo | null>(null);
   const [lp, setLp] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
   const [inverted, setInverted] = useState(false);
@@ -47,8 +48,9 @@ export default function PairDetail() {
     if (!Number.isFinite(pairId) || pairId <= 0) return;
     let cancel = false;
     setLoading(true);
+    setFailed(false);
     (async () => {
-      const p = await getPair(pairId).catch(() => null);
+      const p = await getPair(pairId);
       if (cancel) return;
       setPair(p);
       if (p) {
@@ -67,8 +69,13 @@ export default function PairDetail() {
           setLp(0);
         }
       }
-      setLoading(false);
-    })();
+    })()
+      .catch(() => {
+        if (!cancel) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancel) setLoading(false);
+      });
     return () => {
       cancel = true;
     };
@@ -84,6 +91,18 @@ export default function PairDetail() {
     return <div className="page"><div className="empty">Invalid pair id.</div></div>;
   }
   if (loading) return <div className="page"><div className="empty">Loading pair…</div></div>;
+  if (failed) {
+    return (
+      <div className="page">
+        <div className="empty">
+          The node did not answer.{" "}
+          <button className="link" onClick={() => setReloadKey((k) => k + 1)}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!pair || !token0 || !token1) {
     return (
       <div className="page">
