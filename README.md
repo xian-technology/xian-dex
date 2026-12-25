@@ -223,7 +223,7 @@ defaults, event fields, and error messages.
 uv sync --group dev
 uv run python scripts/validate_contracts.py     # lint, compile, bundle and interface
 uv run pytest                                   # contract tests
-( cd web && npm install && npm run build )      # type check and production build
+( cd web && npm install && npm run lint && npm test && npm run build )
 ```
 
 Some optional integration tests use contracts from
