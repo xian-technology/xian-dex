@@ -35,7 +35,7 @@ import {
   formatNumber,
   isValidContractName
 } from "../lib/format";
-import { displayRate, positiveAmount } from "../lib/amounts";
+import { amountHint, displayRate, positiveAmount } from "../lib/amounts";
 import { track } from "../lib/txHistory";
 import { captureTxContext, type TxContext } from "../lib/txContext";
 import { txFailureMessage } from "../lib/txFailure";
@@ -213,7 +213,7 @@ export default function Swap() {
     const inAmount = positiveAmount(amountIn, fromToken?.precision);
     if (!fromToken || !toToken) return;
     if (!inAmount) {
-      if (amountIn) setQuoteError(`Enter a positive amount with at most ${fromToken.precision ?? 30} decimal places.`);
+      if (amountIn) setQuoteError(amountHint(amountIn, fromToken.precision));
       return;
     }
     if (fromToken.contract === toToken.contract) {

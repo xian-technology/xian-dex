@@ -771,7 +771,7 @@ button.badge:hover { filter: brightness(1.15); }
   align-items: center;
   flex-wrap: wrap;
 }
-.setting-row input[type="text"] {
+.setting-row > input[type="text"] {
   background: var(--bg-2);
   border: 1px solid var(--line);
   border-radius: var(--r-md);

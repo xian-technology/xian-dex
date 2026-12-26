@@ -61,7 +61,7 @@ function useChiEstimate(open: boolean, estimateRequest: EstimateRequest, account
 function ChiEstimateValue({ chi, loading }: { chi: number | null; loading: boolean }) {
   if (loading) return <Loader2 size={12} className="spin" />;
   if (chi === null) return <span className="muted">unavailable</span>;
-  return <strong>{chi.toLocaleString()}</strong>;
+  return <strong>{chi.toLocaleString("en-US")}</strong>;
 }
 
 export function SwapReviewModal({

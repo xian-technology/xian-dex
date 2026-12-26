@@ -30,6 +30,7 @@ import {
 import { getBalance, getTokenInfo, readAllowance, type TokenInfo } from "../lib/tokens";
 import { DEX_ROUTER, INFINITE_APPROVAL_AMOUNT, NATIVE_TOKEN } from "../lib/constants";
 import { fixedUnits, minimumAmountOutV2 } from "@xian-tech/dex";
+import { NO_COMMAS } from "@xian-tech/client";
 import { displayRate, liquidityDepositAmounts, positiveAmount, proportionalAmount } from "../lib/amounts";
 import { formatNumber } from "../lib/format";
 import { track } from "../lib/txHistory";
@@ -444,6 +445,8 @@ export default function Liquidity() {
               </div>
             </div>
 
+            {`${amountA}${amountB}`.includes(",") && <div className="info-row error">{NO_COMMAS}</div>}
+
             {tokenA && tokenB && !poolSeeded && (() => {
               return (
                 <div className="quote-summary">
@@ -602,6 +605,8 @@ export default function Liquidity() {
                 </div>
               )}
             </div>
+
+            {removeAmount.includes(",") && <div className="info-row error">{NO_COMMAS}</div>}
 
             {pair && tokenA && tokenB && lp && out0 && out1 && (
               <div className="quote-summary">

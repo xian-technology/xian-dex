@@ -87,10 +87,9 @@ export function SettingsModal({ open, onClose, onChange }: Props) {
               ))}
               <div className="input-suffix">
                 <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="50"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   aria-label="Custom slippage percent"
                   value={slipInput}
                   onChange={(e) => applySlippage(e.target.value)}

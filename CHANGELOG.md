@@ -21,6 +21,10 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Fixed
 
+- A comma typed into an amount or the slippage shows as a point at once. SnakX
+  explains why it refuses a pasted amount with a comma.
+- The swap review writes the fee in English like the rest of SnakX. In a German
+  browser 1,234 chi was "1.234".
 - Adding liquidity with a fee token takes only the matching amount of the
   other token.
 - SnakX quotes and trades fee tokens with the amount that arrives. These

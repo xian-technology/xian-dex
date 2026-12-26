@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chainAmount, displayRate, positiveAmount, proportionalAmount, slippageBpsFromPercent } from "./amounts";
+import { amountHint, chainAmount, displayRate, positiveAmount, proportionalAmount, slippageBpsFromPercent } from "./amounts";
 
 describe("V2 transaction amounts", () => {
   it("preserves the last decimal place and integers larger than 2^53", () => {
@@ -40,5 +40,11 @@ describe("V2 transaction amounts", () => {
     expect(proportionalAmount("1.5", "1", "1", 0)).toBe("1");
     expect(proportionalAmount("1e60", "10", "10")).toBeNull();
     expect(proportionalAmount("1", "2", "0")).toBeNull();
+  });
+
+  it("explains an amount it cannot use", () => {
+    expect(amountHint("1,000", 8)).toBe("Use a point for decimals, like 1.5, and no commas.");
+    expect(amountHint("0.123", 2)).toBe("Enter a positive amount with at most 2 decimal places.");
+    expect(amountHint("nope")).toBe("Enter a positive amount with at most 30 decimal places.");
   });
 });

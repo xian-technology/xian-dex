@@ -1,4 +1,4 @@
-import { fixed, fixedValueText } from "@xian-tech/client";
+import { fixed, fixedValueText, NO_COMMAS } from "@xian-tech/client";
 import { fixedText, fixedUnits, minimumAmountOutV2 } from "@xian-tech/dex";
 
 const SCALE = 10n ** 30n;
@@ -26,6 +26,11 @@ export function positiveAmount(text: string, precision?: number | null): string 
     // An input can be incomplete while the user is editing it.
   }
   return null;
+}
+
+/** How to write an amount that `positiveAmount` refuses. */
+export function amountHint(text: string, precision?: number | null): string {
+  return text.includes(",") ? NO_COMMAS : `Enter a positive amount with at most ${precision ?? 30} decimal places.`;
 }
 
 /** Mirror the VM's fixed multiplication, division, and final token quantization. */
