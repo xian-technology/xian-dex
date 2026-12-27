@@ -21,11 +21,15 @@ describe("getTokenInfo", () => {
     await expect(getTokenInfo("con_empty_token")).resolves.toMatchObject({ name: "con_empty_token", symbol: "EMPTY_TO" });
   });
 
-  it("prefers a picture on the chain to one that tells its owner who is looking", async () => {
-    getTokenMetadata.mockResolvedValue({ name: "A", symbol: "A", logoSvg: "<svg/>", logoUrl: "https://a.example/a.png" });
-    await expect(getTokenInfo("con_a")).resolves.toMatchObject({ logo: "data:image/svg+xml;utf8,%3Csvg%2F%3E" });
-    getTokenMetadata.mockResolvedValue({ name: "B", symbol: "B", logoSvg: null, logoUrl: "https://a.example/a.png" });
-    await expect(getTokenInfo("con_b")).resolves.toMatchObject({ logo: "https://a.example/a.png" });
+  it.each([
+    ["the drawing", "<svg/>", "https://a.example/a.png", "data:image/svg+xml;utf8,%3Csvg%2F%3E"],
+    ["a data address", null, "data:image/png;base64,AA==", "data:image/png;base64,AA=="],
+    ["nothing of a server that would see who is looking", null, "https://a.example/a.png", null],
+    ["nothing of a page", null, "data:text/html,x", null],
+    ["nothing where there is nothing", null, null, null]
+  ])("shows of a logo only what is on the chain: %s", async (_, logoSvg, logoUrl, logo) => {
+    getTokenMetadata.mockResolvedValue({ name: "A", symbol: "A", logoSvg, logoUrl });
+    await expect(getTokenInfo("con_a")).resolves.toMatchObject({ logo });
   });
 });
 

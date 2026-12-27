@@ -118,9 +118,10 @@ export async function getTokenInfo(contract: string): Promise<TokenInfo> {
   }
 }
 
-/** A picture on the chain. It is preferred, because one elsewhere tells its owner who looks at the token. */
-function svgDataUrl(svg: string | null | undefined): string | null {
-  return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
+/** The logo as far as it is on the chain. One elsewhere would tell its owner who looks at the token. */
+function onChainLogo({ logoSvg, logoUrl }: { logoSvg?: string | null; logoUrl?: string | null }): string | null {
+  if (logoSvg) return `data:image/svg+xml;utf8,${encodeURIComponent(logoSvg)}`;
+  return logoUrl && /^data:image\//i.test(logoUrl) ? logoUrl : null;
 }
 
 /** How the site shows a token: its curated entry first, then what the token says about itself. */
@@ -134,7 +135,7 @@ export function tokenIdentity(
     symbol:
       displayName(override?.symbol ?? meta?.symbol ?? "", 16) ||
       contract.replace(/^con_/, "").toUpperCase().slice(0, 8),
-    logo: override?.logoUrl ?? svgDataUrl(meta?.logoSvg) ?? meta?.logoUrl ?? null
+    logo: override?.logoUrl ?? onChainLogo(meta ?? {})
   };
 }
 

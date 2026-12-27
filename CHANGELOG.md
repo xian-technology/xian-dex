@@ -16,6 +16,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Changed
 
+- SnakX shows only token logos that are stored on the chain, and a letter
+  otherwise. A logo on another server told its owner who looks at the token.
 - A swap supplies 10 chi more than its simulated cost, because swaps that land
   first can raise it.
 - `registerLpToken` accepts only an unchanged `con_lp_token` that `con_pairs`
@@ -39,6 +41,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 - SnakX shows the contract of both tokens before a swap, keeps the real XIAN at
   the top of the token list, and removes hidden characters from names. A token
   that a stranger sent you could look like XIAN.
+- A balance that cannot be read shows as unknown, not as 0, and no longer says
+  that you have too little.
 - The token list works with the keyboard, a broken logo falls back to a letter,
   a tiny amount no longer shows as 0, and an unusable slippage is pointed out.
 - The swap page loads its tokens after a node that did not answer is back.
