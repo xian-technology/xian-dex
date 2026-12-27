@@ -29,6 +29,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
   other token.
 - SnakX quotes and trades fee tokens with the amount that arrives. These
   trades failed with the usual slippage setting.
+- SnakX no longer chooses a route through a token that takes a fee on transfers.
+  The router refuses it, so a pair could not be traded while such a route
+  promised the most.
 - SnakX counts the protocol fee into a withdrawal. In a pool with much trading,
   withdrawals failed with the usual slippage setting.
 - SnakX says when the node does not answer. The pools page loaded forever, a

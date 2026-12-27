@@ -302,6 +302,21 @@ describe("tokens that take a fee on transfers", () => {
 
   const quoted = async () => (await quoteSwap("currency", "con_fee", "100", 30))!;
 
+  it("quotes a route that the router accepts, even if one through a fee token pays more", async () => {
+    const pools = [
+      { ...pool, token1: "a", reserve1: 100 }, { ...pool, token1: "c" },
+      { token0: "a", token1: "c", reserve0: 1_000, reserve1: 1_000, totalSupply: 1_000 }
+    ];
+    readPool.mockImplementation(async (_method, { pair }) => pools[pair - 1]);
+    getState.mockImplementation(async (_contract, key, args) => {
+      if (key === "pairs_num") return pools.length;
+      return key === "fee_on_transfer_tokens" && args?.[0] === "con_fee" ? true : null;
+    });
+
+    await expect(quoteSwap("a", "c", "100", 30)).resolves.toMatchObject({ path: [3] });
+    await expect(quoteSwap("a", "con_fee", "100", 30)).resolves.toMatchObject({ path: [1] });
+  });
+
   it("quotes what arrives after the fees, as the node simulates it", async () => {
     call.mockResolvedValue({ __fixed__: "86.12" });
     const quote = await quoted();

@@ -72,7 +72,12 @@ export async function listAllPairs(): Promise<PairInfo[]> {
   return (await readPairIndex()).pairs;
 }
 
-async function readPairIndex(): Promise<{ pairs: PairInfo[]; complete: boolean }> {
+interface PairIndex {
+  pairs: PairInfo[];
+  complete: boolean;
+}
+
+async function readPairIndex(): Promise<PairIndex> {
   const count = await getPairCount();
   const ids = Array.from({ length: count }, (_, i) => i + 1);
   const results = await Promise.all(ids.map((id) => getPair(id).catch(() => null)));
@@ -153,21 +158,30 @@ export async function findDirectRoute(
 
 // ── Pair index (for multi-hop routing) ─────────────────────────
 
-let pairCache: { ts: number; epoch: number; index: ReturnType<typeof readPairIndex> } | null = null;
+interface RoutingIndex extends PairIndex {
+  /** Those of the pools' tokens that take a fee on transfers. */
+  feeTokens: string[];
+}
+
+let pairCache: { ts: number; epoch: number; index: Promise<RoutingIndex> } | null = null;
 const PAIR_CACHE_MS = 30_000;
 
-export async function getPairsCached(force = false): Promise<PairInfo[]> {
+async function readRoutingIndex(): Promise<RoutingIndex> {
+  const index = await readPairIndex();
+  const tokens = new Set(index.pairs.flatMap((pair) => [pair.token0, pair.token1]));
+  return { ...index, feeTokens: await feeTokensOf([...tokens]) };
+}
+
+async function getRoutingIndex(): Promise<RoutingIndex> {
   const now = Date.now();
   const epoch = getRpcEpoch();
-  if (!force && pairCache?.epoch === epoch && now - pairCache.ts < PAIR_CACHE_MS) {
-    return (await pairCache.index).pairs;
-  }
-  const request = { ts: now, epoch, index: readPairIndex() };
+  if (pairCache?.epoch === epoch && now - pairCache.ts < PAIR_CACHE_MS) return pairCache.index;
+  const request = { ts: now, epoch, index: readRoutingIndex() };
   pairCache = request;
   try {
-    const { pairs, complete } = await request.index;
-    if (!complete && pairCache === request) pairCache = null;
-    return pairs;
+    const index = await request.index;
+    if (!index.complete && pairCache === request) pairCache = null;
+    return index;
   } catch (error) {
     if (pairCache === request) pairCache = null;
     throw error;
@@ -185,9 +199,10 @@ export async function quoteSwap(
   feeBps: number
 ): Promise<QuoteResult | null> {
   if (fixedUnits(amountIn) <= 0n) return null;
-  const pairs = await getPairsCached();
+  const { pairs, feeTokens } = await getRoutingIndex();
   return selectBestXianDexV2ExactInRoute({
     pairs,
+    feeOnTransferTokens: feeTokens,
     fromToken,
     toToken,
     amountIn,
