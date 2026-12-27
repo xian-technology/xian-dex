@@ -52,8 +52,8 @@ export default function App() {
               </span>
               <span className="muted small">
                 Built on{" "}
-                <a href="https://xian.org" className="link" target="_blank" rel="noreferrer">
-                  xian.org
+                <a href="https://xian.technology" className="link" target="_blank" rel="noreferrer">
+                  xian.technology
                 </a>
               </span>
             </footer>
