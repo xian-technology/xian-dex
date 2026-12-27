@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronDown, Plus, Minus, Info, Settings as SettingsIcon } from "lucide-react";
+import { Balance } from "../components/Balance";
 import { TokenIcon } from "../components/TokenIcon";
 import { ConnectButton } from "../components/ConnectButton";
 import { TokenSelectorModal } from "../components/TokenSelectorModal";
@@ -31,7 +32,7 @@ import { getBalance, getTokenInfo, readAllowance, type TokenInfo } from "../lib/
 import { DEX_ROUTER, INFINITE_APPROVAL_AMOUNT, NATIVE_TOKEN } from "../lib/constants";
 import { fixedUnits, minimumAmountOutV2 } from "@xian-tech/dex";
 import { NO_COMMAS } from "@xian-tech/client";
-import { displayRate, liquidityDepositAmounts, positiveAmount, proportionalAmount } from "../lib/amounts";
+import { displayRate, lacks, liquidityDepositAmounts, positiveAmount, proportionalAmount } from "../lib/amounts";
 import { formatNumber } from "../lib/format";
 import { outcomeNotice, track } from "../lib/txHistory";
 import { captureTxContext, type TxContext } from "../lib/txContext";
@@ -55,9 +56,9 @@ export default function Liquidity() {
   const [pickB, setPickB] = useState(false);
   const [pickPosition, setPickPosition] = useState(false);
   const [pair, setPair] = useState<PairInfo | null>(null);
-  const [balanceA, setBalanceA] = useState("0");
-  const [balanceB, setBalanceB] = useState("0");
-  const [lpBalanceInput, setLpBalanceInput] = useState("0");
+  const [balanceA, setBalanceA] = useState<string | null>();
+  const [balanceB, setBalanceB] = useState<string | null>();
+  const [lpBalanceInput, setLpBalanceInput] = useState<string | null>();
   const [removeAmount, setRemoveAmount] = useState("");
   const [feeTokens, setFeeTokens] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -142,9 +143,9 @@ export default function Liquidity() {
     let cancel = false;
     (async () => {
       if (!wallet.account) {
-        setBalanceA("0");
-        setBalanceB("0");
-        setLpBalanceInput("0");
+        setBalanceA(undefined);
+        setBalanceB(undefined);
+        setLpBalanceInput(undefined);
         return;
       }
       const tasks: Promise<unknown>[] = [];
@@ -160,13 +161,12 @@ export default function Liquidity() {
       }
       if (pair) {
         tasks.push(
-          getLpBalanceSnapshot(pair.id, wallet.account).then((balance) => {
-            if (cancel) return;
-            setLpBalanceInput(balance.input);
-          })
+          getLpBalanceSnapshot(pair.id, wallet.account)
+            .then((balance) => balance.input, () => null)
+            .then((balance) => !cancel && setLpBalanceInput(balance))
         );
       } else {
-        setLpBalanceInput("0");
+        setLpBalanceInput(undefined);
       }
       await Promise.all(tasks);
     })();
@@ -358,12 +358,7 @@ export default function Liquidity() {
             <div className="swap-panel">
               <div className="swap-panel-top">
                 <span className="muted small">Token A</span>
-                {wallet.account && tokenA && (
-                  <span className="muted small">
-                    Balance: <strong>{formatNumber(balanceA)}</strong>{" "}
-                    <button className="link" onClick={() => setAmountA(balanceA)}>Max</button>
-                  </span>
-                )}
+                {tokenA && <Balance value={balanceA} onMax={setAmountA} />}
               </div>
               <div className="swap-panel-body">
                 <input
@@ -397,11 +392,7 @@ export default function Liquidity() {
             <div className="swap-panel">
               <div className="swap-panel-top">
                 <span className="muted small">Token B</span>
-                {wallet.account && tokenB && (
-                  <span className="muted small">
-                    Balance: <strong>{formatNumber(balanceB)}</strong>
-                  </span>
-                )}
+                {tokenB && <Balance value={balanceB} />}
               </div>
               <div className="swap-panel-body">
                 <input
@@ -519,11 +510,11 @@ export default function Liquidity() {
               <button className="btn btn-primary btn-block" disabled>
                 Enter amounts
               </button>
-            ) : fixedUnits(balanceA) < fixedUnits(a) ? (
+            ) : lacks(balanceA, a) ? (
               <button className="btn btn-primary btn-block" disabled>
                 Insufficient {tokenA.symbol}
               </button>
-            ) : fixedUnits(balanceB) < fixedUnits(b) ? (
+            ) : lacks(balanceB, b) ? (
               <button className="btn btn-primary btn-block" disabled>
                 Insufficient {tokenB.symbol}
               </button>
@@ -538,16 +529,7 @@ export default function Liquidity() {
             <div className="swap-panel">
               <div className="swap-panel-top">
                 <span className="muted small">LP tokens to remove</span>
-                {wallet.account && pair && (
-                  <span className="muted small">
-                    Balance: <strong>{lpBalanceInput}</strong>{" "}
-                    {fixedUnits(lpBalanceInput) > 0n && (
-                      <button className="link" onClick={() => setRemoveAmount(lpBalanceInput)}>
-                        Max
-                      </button>
-                    )}
-                  </span>
-                )}
+                {pair && <Balance value={lpBalanceInput} onMax={setRemoveAmount} />}
               </div>
               <div className="swap-panel-body">
                 <input
@@ -575,7 +557,7 @@ export default function Liquidity() {
                   <ChevronDown size={14} />
                 </button>
               </div>
-              {wallet.account && pair && fixedUnits(lpBalanceInput) > 0n && (
+              {pair && lpBalanceInput && fixedUnits(lpBalanceInput) > 0n && (
                 <div className="slider-row">
                   {[25, 50, 75, 100].map((p) => (
                     <button
@@ -641,7 +623,7 @@ export default function Liquidity() {
               <button className="btn btn-primary btn-block" disabled>
                 Enter LP amount
               </button>
-            ) : fixedUnits(lp) > fixedUnits(lpBalanceInput) ? (
+            ) : lacks(lpBalanceInput, lp) ? (
               <button className="btn btn-primary btn-block" disabled>
                 Exceeds LP balance
               </button>

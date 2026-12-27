@@ -4,7 +4,7 @@ const getBalance = vi.hoisted(() => vi.fn<(address: string, options: { contract:
 const getTokenMetadata = vi.hoisted(() => vi.fn<() => Promise<unknown>>());
 vi.mock("./xian", () => ({ getClient: () => ({ getBalance, getTokenMetadata, getContractMethods: async () => [] }) }));
 
-import { clearTokenCache, getTokenInfo, readCurrentBalances, sortForPicker } from "./tokens";
+import { clearTokenCache, getBalance as readBalance, getTokenInfo, readCurrentBalances, sortForPicker } from "./tokens";
 
 describe("getTokenInfo", () => {
   beforeEach(clearTokenCache);
@@ -26,6 +26,15 @@ describe("getTokenInfo", () => {
     await expect(getTokenInfo("con_a")).resolves.toMatchObject({ logo: "data:image/svg+xml;utf8,%3Csvg%2F%3E" });
     getTokenMetadata.mockResolvedValue({ name: "B", symbol: "B", logoSvg: null, logoUrl: "https://a.example/a.png" });
     await expect(getTokenInfo("con_b")).resolves.toMatchObject({ logo: "https://a.example/a.png" });
+  });
+});
+
+describe("getBalance", () => {
+  it("does not know a balance that it cannot read", async () => {
+    getBalance.mockResolvedValueOnce(0);
+    await expect(readBalance("con_a", "alice")).resolves.toBe("0");
+    getBalance.mockRejectedValueOnce(new Error("the node is busy"));
+    await expect(readBalance("con_a", "alice")).resolves.toBeNull();
   });
 });
 
@@ -60,6 +69,13 @@ describe("sortForPicker", () => {
     const rows = [row("con_recent", 0), row("con_xian", 1e30), row("con_older", 0), row("con_mine", 3), row("currency", 0)];
     expect(sortForPicker(rows).map((r) => r.info.contract)).toEqual(
       ["currency", "con_xian", "con_mine", "con_recent", "con_older"]
+    );
+  });
+
+  it("sorts an unknown balance like none", () => {
+    const row = (contract: string, balance: number | null) => ({ info: { contract }, balance });
+    expect(sortForPicker([row("con_busy", null), row("con_mine", 3), row("con_old", 0)]).map((r) => r.info.contract)).toEqual(
+      ["con_mine", "con_busy", "con_old"]
     );
   });
 });

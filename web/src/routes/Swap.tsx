@@ -7,6 +7,7 @@ import {
   planXianDexV2ExactInSwap,
   fixedUnits
 } from "@xian-tech/dex";
+import { Balance } from "../components/Balance";
 import { TokenIcon } from "../components/TokenIcon";
 import { ConnectButton } from "../components/ConnectButton";
 import { TokenSelectorModal } from "../components/TokenSelectorModal";
@@ -35,7 +36,7 @@ import {
   formatNumber,
   isValidContractName
 } from "../lib/format";
-import { amountHint, displayRate, positiveAmount } from "../lib/amounts";
+import { amountHint, displayRate, lacks, positiveAmount } from "../lib/amounts";
 import { outcomeNotice, track } from "../lib/txHistory";
 import { captureTxContext, type TxContext } from "../lib/txContext";
 import { txFailureMessage } from "../lib/txFailure";
@@ -46,26 +47,16 @@ interface PanelProps {
   amount: string;
   onAmount?(v: string): void;
   onPickToken(): void;
-  balance?: string;
+  balance: string | null | undefined;
   readOnly?: boolean;
-  account: string | null;
 }
 
-function Panel({ label, token, amount, onAmount, onPickToken, balance, readOnly, account }: PanelProps) {
+function Panel({ label, token, amount, onAmount, onPickToken, balance, readOnly }: PanelProps) {
   return (
     <div className="swap-panel">
       <div className="swap-panel-top">
         <span className="muted small">{label}</span>
-        {account && balance != null && token && (
-          <span className="muted small">
-            Balance: <strong>{formatNumber(balance)}</strong>{" "}
-            {!readOnly && fixedUnits(balance) > 0n && (
-              <button className="link" onClick={() => onAmount?.(balance)}>
-                Max
-              </button>
-            )}
-          </span>
-        )}
+        <Balance value={balance} onMax={onAmount} />
       </div>
       <div className="swap-panel-body">
         <input
@@ -119,8 +110,8 @@ export default function Swap() {
   const [feeBps, setFeeBps] = useState(30);
   const [hopTokens, setHopTokens] = useState<Map<string, TokenInfo>>(new Map());
   const [allowance, setAllowance] = useState("0");
-  const [balanceFrom, setBalanceFrom] = useState("0");
-  const [balanceTo, setBalanceTo] = useState("0");
+  const [balanceFrom, setBalanceFrom] = useState<string | null>();
+  const [balanceTo, setBalanceTo] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -192,7 +183,7 @@ export default function Swap() {
         setBalanceFrom(bal);
         setAllowance(allow);
       } else {
-        setBalanceFrom("0");
+        setBalanceFrom(undefined);
         setAllowance("0");
       }
       if (toToken && wallet.account) {
@@ -200,7 +191,7 @@ export default function Swap() {
         if (cancel) return;
         setBalanceTo(bal);
       } else {
-        setBalanceTo("0");
+        setBalanceTo(undefined);
       }
     })();
     return () => {
@@ -291,7 +282,7 @@ export default function Swap() {
     setAmountIn("");
   }
 
-  const insufficient = quote && fixedUnits(balanceFrom) < fixedUnits(quote.amountIn);
+  const insufficient = quote && lacks(balanceFrom, quote.amountIn);
   const needsApproval = !!fromToken && !!quote && fixedUnits(allowance) < fixedUnits(quote.amountIn);
   const priceImpactPct = quote ? Number(quote.priceImpact) * 100 : 0;
   const priceImpactClass =
@@ -448,8 +439,7 @@ export default function Swap() {
           amount={amountIn}
           onAmount={setAmountIn}
           onPickToken={() => setPickFrom(true)}
-          balance={wallet.account ? balanceFrom : undefined}
-          account={wallet.account}
+          balance={balanceFrom}
         />
 
         <div className="flip-wrap">
@@ -463,8 +453,7 @@ export default function Swap() {
           token={toToken}
           amount={quote ? quote.amountOut : ""}
           onPickToken={() => setPickTo(true)}
-          balance={wallet.account ? balanceTo : undefined}
-          account={wallet.account}
+          balance={balanceTo}
           readOnly
         />
 

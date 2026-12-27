@@ -72,11 +72,12 @@ export function listKnownContracts(): string[] {
  * Order the picker: curated tokens, then those the account holds. Anybody can send a
  * huge balance of a token called XIAN, so a balance never puts a token above them.
  */
-export function sortForPicker<Row extends { info: { contract: string }; balance: number }>(rows: Row[]): Row[] {
+export function sortForPicker<Row extends { info: { contract: string }; balance: number | null }>(rows: Row[]): Row[] {
   const curated = new Set(registryContracts());
   const rank = (row: Row) => (curated.has(row.info.contract) ? 0 : 1);
+  const held = (row: Row) => row.balance ?? 0;
   return [...rows].sort((a, b) =>
-    rank(a) - rank(b) || Number(b.balance > 0) - Number(a.balance > 0) || b.balance - a.balance
+    rank(a) - rank(b) || Number(held(b) > 0) - Number(held(a) > 0) || held(b) - held(a)
   );
 }
 
@@ -153,14 +154,9 @@ async function readTokenInfo(contract: string): Promise<TokenInfo> {
   return { ...tokenIdentity(contract, meta), precision };
 }
 
-export async function getBalance(contract: string, address: string): Promise<string> {
-  const client = getClient();
-  try {
-    const value = await client.getBalance(address, { contract });
-    return chainAmount(value);
-  } catch {
-    return "0";
-  }
+/** Null when the balance is unknown: the node is busy, or there is no such token. */
+export async function getBalance(contract: string, address: string): Promise<string | null> {
+  return getClient().getBalance(address, { contract }).then(chainAmount).catch(() => null);
 }
 
 /**
@@ -171,9 +167,8 @@ export async function getBalance(contract: string, address: string): Promise<str
 export async function readCurrentBalances(
   contracts: string[], address: string, onBalance: (contract: string, balance: string) => boolean
 ): Promise<void> {
-  const client = getClient();
   for (const contract of contracts) {
-    const balance = await client.getBalance(address, { contract }).then(chainAmount).catch(() => null);
+    const balance = await getBalance(contract, address);
     if (balance !== null && !onBalance(contract, balance)) return;
   }
 }

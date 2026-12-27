@@ -15,6 +15,11 @@ export function chainAmount(value: unknown): string {
   throw new TypeError("Expected an exact chain amount");
 }
 
+/** Whether a balance is known and smaller than the amount. */
+export function lacks(balance: string | null | undefined, amount: string): boolean {
+  return balance != null && fixedUnits(balance) < fixedUnits(amount);
+}
+
 /** Return the canonical positive input only when its token supports every digit. */
 export function positiveAmount(text: string, precision?: number | null): string | null {
   try {

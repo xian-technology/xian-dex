@@ -25,7 +25,7 @@ interface Props {
 
 interface Row {
   info: TokenInfo;
-  balance: number;
+  balance: number | null;
 }
 
 export function TokenSelectorModal({ open, onClose, onSelect, exclude, account }: Props) {
@@ -48,8 +48,8 @@ export function TokenSelectorModal({ open, onClose, onSelect, exclude, account }
         contracts.map(async (c) => {
           try {
             const info = await getTokenInfo(c);
-            const bal = account ? Number(await getBalance(c, account)) : 0;
-            return { info, balance: bal };
+            const balance = account ? await getBalance(c, account) : "0";
+            return { info, balance: balance === null ? null : Number(balance) };
           } catch {
             return null;
           }
@@ -153,7 +153,7 @@ export function TokenSelectorModal({ open, onClose, onSelect, exclude, account }
                   </div>
                   <div className="token-contract mono">{info.contract}</div>
                 </div>
-                <div className="token-balance">{formatNumber(balance)}</div>
+                <div className="token-balance">{balance === null ? "unknown" : formatNumber(balance)}</div>
               </button>
               {!registryContracts().includes(info.contract) && (
                 <button
