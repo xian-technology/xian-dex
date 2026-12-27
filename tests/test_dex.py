@@ -649,6 +649,49 @@ class TestDexRouter(unittest.TestCase):
             )
         )
 
+    def test_owner_can_register_only_the_known_lp_token(self):
+        """With any other LP token the owner could take or lock what a new pool receives."""
+        template = LP_TOKEN_PATH.read_text()
+        only_minter = 'assert ctx.caller == minter.get(), "Only minter can mint tokens."'
+        self.assertIn(only_minter, template)
+        second_minter = template.replace(
+            only_minter, f'assert ctx.caller in (minter.get(), "{self.trader}"), "No."'
+        )
+        for name, source, options in (
+            ("con_lp_second_minter", second_minter, {}),
+            ("con_lp_foreign_minter", template, {"constructor_args": {"minter_address": self.trader}}),
+            # Only con_pairs could call it, so nobody could redeem.
+            ("con_lp_locked", template, {"owner": "con_pairs"}),
+            ("con_lp_no_token", "@export\ndef mint():\n    return 1\n", {}),
+            ("con_lp_missing", None, {}),
+        ):
+            with self.subTest(lp_token=name):
+                if source is not None:
+                    self.client.submit(source, name=name, signer=self.operator, **options)
+                with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_LP_TOKEN"):
+                    self.pairs.registerLpToken(
+                        tokenA="currency",
+                        tokenB="con_tax_token",
+                        lpToken=name,
+                        signer=self.operator,
+                    )
+                self.assertIsNone(
+                    self.pairs.registeredLpTokenFor(tokenA="currency", tokenB="con_tax_token")
+                )
+
+    def test_comments_and_layout_of_the_lp_token_do_not_matter(self):
+        source = "# My pool\n" + LP_TOKEN_PATH.read_text().replace("\n\n\n", "\n\n")
+        self.client.submit(source, name="con_lp_commented", signer=self.operator)
+        self.assertEqual(
+            self.pairs.registerLpToken(
+                tokenA="currency",
+                tokenB="con_tax_token",
+                lpToken="con_lp_commented",
+                signer=self.operator,
+            ),
+            "con_lp_commented",
+        )
+
     def test_create_pair_rejects_unregistered_malicious_lp_token(self):
         self.submit_malicious_lp_token()
 

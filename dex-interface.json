@@ -47,7 +47,7 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "source_sha256": "e6d0bacdb5078e6c1f9f19ce623e2e1811ae794139c5c0a939d11e29a075b741",
+      "source_sha256": "642a10370423fb59197ef07a879b0a9733a878f2e1afe5fa2f5fbf7483a1bec2",
       "deploy_default": true,
       "description": "Pair factory, reserve accounting, pair swaps, and LP-token binding.",
       "functions": [

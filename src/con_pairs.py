@@ -83,17 +83,8 @@ def locked_assert(condition: bool, message: str):
 
 
 REQUIRED_TOKEN_EXPORTS = ("transfer_from", "transfer", "balance_of")
-REQUIRED_LP_TOKEN_EXPORTS = ("mint", "burn", "get_metadata")
-LP_TOKEN_INTERFACE = [
-	importlib.Var("balances", Hash),
-	importlib.Var("approvals", Hash),
-	importlib.Var("metadata", Hash),
-	importlib.Func("change_metadata", args=("key", "value")),
-	importlib.Func("transfer", args=("amount", "to")),
-	importlib.Func("approve", args=("amount", "to")),
-	importlib.Func("transfer_from", args=("amount", "to", "main_account")),
-	importlib.Func("balance_of", args=("address",)),
-]
+# Hash of the canonical source of con_lp_token, which no comment or layout changes.
+LP_TOKEN_SOURCE_HASH = "a629cff105f38570270eb603b82370bfef2b0c2226595f6cf4244864d2896ded"
 
 
 def assert_token_contract(token: str):
@@ -101,13 +92,15 @@ def assert_token_contract(token: str):
 		assert importlib.has_export(token, export_name), "SNAKX: INVALID_TOKEN"
 
 
+# An LP token with other code or another minter could take what a new pool holds,
+# and one with a runtime owner could lock it. None of the three can change later.
 def assert_lp_token_contract(token: str):
-	lp_token = importlib.import_module(token)
-	assert importlib.enforce_interface(lp_token, LP_TOKEN_INTERFACE), (
-		"SNAKX: INVALID_LP_TOKEN"
-	)
-	for export_name in REQUIRED_LP_TOKEN_EXPORTS:
-		assert importlib.has_export(token, export_name), "SNAKX: INVALID_LP_TOKEN"
+	minter = ForeignVariable(foreign_contract=token, foreign_name="minter")
+	assert (
+		importlib.code_hash(token, "source") == LP_TOKEN_SOURCE_HASH
+		and importlib.owner_of(token) is None
+		and minter.get() == ctx.this
+	), "SNAKX: INVALID_LP_TOKEN"
 
 
 def load_token(token: str):
@@ -118,7 +111,6 @@ def load_token(token: str):
 def load_lp_token_for(pair: int):
 	lp_token = pairs[pair, "lpToken"]
 	assert lp_token is not None and lp_token != 0, "SNAKX: NO_LP_TOKEN"
-	assert_lp_token_contract(lp_token)
 	return importlib.import_module(lp_token)
 
 
@@ -280,8 +272,6 @@ def createPair(tokenA: str, tokenB: str, lpToken: str = None):
 	if lpToken is not None:
 		assert lpToken == registered_lp_token, "SNAKX: LP_TOKEN_MISMATCH"
 	lpToken = registered_lp_token
-	assert_lp_token_contract(lpToken)
-	
 	
 	p_num = pairs_num.get() + 1
 	pairs_num.set(p_num)

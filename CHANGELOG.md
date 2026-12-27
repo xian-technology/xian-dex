@@ -18,6 +18,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 - A swap supplies 10 chi more than its simulated cost, because swaps that land
   first can raise it.
+- `registerLpToken` accepts only an unchanged `con_lp_token` that `con_pairs`
+  mints. With another LP token the owner of the DEX could empty a new pair.
 
 ### Fixed
 

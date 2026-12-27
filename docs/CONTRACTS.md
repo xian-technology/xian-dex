@@ -13,6 +13,18 @@ What the DEX contracts guarantee and where they differ from what you may expect.
   accepted only when it matches that registration. The pair contract
   mints/burns that LP token directly; users transfer it with `transfer` and
   approve removals with `approve(amount, to="con_dex")`.
+- `registerLpToken` accepts only an unchanged `con_lp_token`: the hash of its
+  canonical source must match `LP_TOKEN_SOURCE_HASH` in `con_pairs`, its minter
+  must be `con_pairs`, and it must be deployed without a contract owner. Any
+  other LP token could let somebody take or lock what a new pair receives.
+  Comments and layout of the source do not matter.
+- The node's compiler writes the canonical source. If a later compiler version
+  writes it differently, `registerLpToken` refuses every new LP token with
+  `SNAKX: INVALID_LP_TOKEN`. Existing pairs keep working. The tests here fail
+  with such a compiler, so notice it before you release a node with it. On a
+  running network the new hash then has to go into `con_pairs` through a
+  governance state patch. The lotteries in `xian-contracts` check their entropy
+  contract in the same way.
 - LP tokens and pair tokens are disjoint: a registered LP token cannot be a
   token of any pair, and a token that already trades in a pair cannot be
   registered as an LP token. `con_pairs` holds both pair reserves and LP tokens
@@ -36,10 +48,8 @@ What the DEX contracts guarantee and where they differ from what you may expect.
   `cancel_ownership_transfer()` stops it. Protocol fees that no pair has minted
   yet go to the new owner. If the owner's key is lost, nobody can start a handover
   or register an LP token, so no new pair can open. Existing pairs keep working.
-- The owner can take nothing from an existing pair. For a new pair,
-  `registerLpToken` checks only the functions of the LP token, not its code. An
-  LP token that lets somebody else mint can empty the pair. Check the token
-  before you add the first liquidity to a pair.
+- The owner can take nothing from a pair, neither an existing nor a new one.
+  Whoever deploys an LP token still chooses its name and logo.
 
 ## Swap and Protocol Fees
 
