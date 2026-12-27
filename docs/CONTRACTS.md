@@ -34,7 +34,12 @@ What the DEX contracts guarantee and where they differ from what you may expect.
 - The owner hands the DEX over with `change_owner(new_owner)`. It changes hands
   when the new owner calls `accept_ownership()`; until then
   `cancel_ownership_transfer()` stops it. Protocol fees that no pair has minted
-  yet go to the new owner. If the owner's key is lost, nobody can start a handover.
+  yet go to the new owner. If the owner's key is lost, nobody can start a handover
+  or register an LP token, so no new pair can open. Existing pairs keep working.
+- The owner can take nothing from an existing pair. For a new pair,
+  `registerLpToken` checks only the functions of the LP token, not its code. An
+  LP token that lets somebody else mint can empty the pair. Check the token
+  before you add the first liquidity to a pair.
 
 ## Swap and Protocol Fees
 
