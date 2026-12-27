@@ -25,6 +25,7 @@ describe("getTokenInfo", () => {
     ["the drawing", "<svg/>", "https://a.example/a.png", "data:image/svg+xml;utf8,%3Csvg%2F%3E"],
     ["a data address", null, "data:image/png;base64,AA==", "data:image/png;base64,AA=="],
     ["nothing of a server that would see who is looking", null, "https://a.example/a.png", null],
+    ["nothing that only mentions a picture", null, "https://a.example/?data:image/png", null],
     ["nothing of a page", null, "data:text/html,x", null],
     ["nothing where there is nothing", null, null, null]
   ])("shows of a logo only what is on the chain: %s", async (_, logoSvg, logoUrl, logo) => {
