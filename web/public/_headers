@@ -1,0 +1,6 @@
+# Security headers for hosts that read this file, such as Netlify and Cloudflare Pages.
+# nginx.conf has the same for nginx.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src *; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src https://verify.walletconnect.org https://verify.walletconnect.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin

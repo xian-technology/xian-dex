@@ -83,6 +83,10 @@ Existing browser RPC preferences still override the build default. Serve
 `dist/` with an SPA fallback to `index.html`, and configure a matching network
 in the browser wallet before sending transactions.
 
+Send the security headers with every page, so that it runs only its own scripts
+and no other site can put it into a frame. Netlify and Cloudflare Pages read them
+from `dist/_headers`; for nginx, include `nginx.conf` in the `server` block.
+
 ## Layout
 
 ```

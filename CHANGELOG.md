@@ -13,6 +13,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 - The contracts take their owner when they are deployed, so they can be part
   of a genesis.
 - The router notices by itself that a token takes a fee on transfers.
+- Security headers for the website: ready files for Netlify, Cloudflare Pages
+  and nginx.
 
 ### Changed
 
