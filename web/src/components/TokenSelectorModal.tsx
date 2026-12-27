@@ -8,6 +8,7 @@ import {
   listKnownContracts,
   markRecent,
   rememberToken,
+  sortForPicker,
   type TokenInfo
 } from "../lib/tokens";
 import { isValidContractName, formatNumber } from "../lib/format";
@@ -56,15 +57,7 @@ export function TokenSelectorModal({ open, onClose, onSelect, exclude, account }
       );
       if (cancel) return;
       const filtered = settled.filter((r): r is Row => r != null);
-      // Preserve insertion order from listKnownContracts (recents first),
-      // then bubble entries with a positive balance to the top within that.
-      const indexOf = new Map(contracts.map((c, i) => [c, i]));
-      filtered.sort((a, b) => {
-        if ((a.balance > 0) !== (b.balance > 0)) return a.balance > 0 ? -1 : 1;
-        if (a.balance > 0 && b.balance > 0) return b.balance - a.balance;
-        return (indexOf.get(a.info.contract) ?? 0) - (indexOf.get(b.info.contract) ?? 0);
-      });
-      setRows(filtered);
+      setRows(sortForPicker(filtered));
       setLoading(false);
     })();
     return () => {
@@ -142,39 +135,38 @@ export function TokenSelectorModal({ open, onClose, onSelect, exclude, account }
             <div className="muted center pad">No tokens match.</div>
           )}
           {filteredRows.map(({ info, balance }) => (
-            <div
-              key={info.contract}
-              className="token-row"
-              onClick={() => {
-                markRecent(info.contract);
-                onSelect(info);
-                onClose();
-              }}
-            >
-              <TokenIcon token={info} size={36} />
-              <div className="token-row-text">
-                <div className="token-row-top">
-                  <span className="token-symbol">{info.symbol}</span>
-                  <span className="token-name">{info.name}</span>
+            <div key={info.contract} className="token-choice">
+              <button
+                type="button"
+                className="token-row"
+                onClick={() => {
+                  markRecent(info.contract);
+                  onSelect(info);
+                  onClose();
+                }}
+              >
+                <TokenIcon token={info} size={36} />
+                <div className="token-row-text">
+                  <div className="token-row-top">
+                    <span className="token-symbol">{info.symbol}</span>
+                    <span className="token-name">{info.name}</span>
+                  </div>
+                  <div className="token-contract mono">{info.contract}</div>
                 </div>
-                <div className="token-contract mono">{info.contract}</div>
-              </div>
-              <div className="token-balance">
-                <div>{formatNumber(balance)}</div>
-                {!registryContracts().includes(info.contract) && (
-                  <button
-                    className="icon-btn ghost"
-                    title="Forget custom token"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      forgetToken(info.contract);
-                      setRows((rs) => rs.filter((r) => r.info.contract !== info.contract));
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
+                <div className="token-balance">{formatNumber(balance)}</div>
+              </button>
+              {!registryContracts().includes(info.contract) && (
+                <button
+                  className="icon-btn ghost"
+                  title="Forget custom token"
+                  onClick={() => {
+                    forgetToken(info.contract);
+                    setRows((rs) => rs.filter((r) => r.info.contract !== info.contract));
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </div>
           ))}
           {showImportRow && (

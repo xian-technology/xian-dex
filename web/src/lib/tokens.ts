@@ -1,3 +1,5 @@
+import { displayName } from "@xian-tech/web-kit";
+
 import { getClient } from "./xian";
 import { chainAmount } from "./amounts";
 import { STORAGE_KEYS } from "./constants";
@@ -8,8 +10,7 @@ export interface TokenInfo {
   contract: string;
   name: string;
   symbol: string;
-  logoUrl: string | null;
-  logoSvg: string | null;
+  logo: string | null;
   precision: number | null;
 }
 
@@ -67,6 +68,18 @@ export function listKnownContracts(): string[] {
   return out;
 }
 
+/**
+ * Order the picker: curated tokens, then those the account holds. Anybody can send a
+ * huge balance of a token called XIAN, so a balance never puts a token above them.
+ */
+export function sortForPicker<Row extends { info: { contract: string }; balance: number }>(rows: Row[]): Row[] {
+  const curated = new Set(registryContracts());
+  const rank = (row: Row) => (curated.has(row.info.contract) ? 0 : 1);
+  return [...rows].sort((a, b) =>
+    rank(a) - rank(b) || Number(b.balance > 0) - Number(a.balance > 0) || b.balance - a.balance
+  );
+}
+
 /** Save a token contract as imported (persists across sessions). */
 export function rememberToken(contract: string): void {
   if (!isValidContractName(contract)) return;
@@ -104,8 +117,27 @@ export async function getTokenInfo(contract: string): Promise<TokenInfo> {
   }
 }
 
-async function readTokenInfo(contract: string): Promise<TokenInfo> {
+/** A picture on the chain. It is preferred, because one elsewhere tells its owner who looks at the token. */
+function svgDataUrl(svg: string | null | undefined): string | null {
+  return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
+}
+
+/** How the site shows a token: its curated entry first, then what the token says about itself. */
+export function tokenIdentity(
+  contract: string, meta: Partial<Record<"name" | "symbol" | "logoSvg" | "logoUrl", string | null>> | null
+): Pick<TokenInfo, "contract" | "name" | "symbol" | "logo"> {
   const override = registryOverride(contract);
+  return {
+    contract,
+    name: displayName(override?.name ?? meta?.name ?? "") || contract,
+    symbol:
+      displayName(override?.symbol ?? meta?.symbol ?? "", 16) ||
+      contract.replace(/^con_/, "").toUpperCase().slice(0, 8),
+    logo: override?.logoUrl ?? svgDataUrl(meta?.logoSvg) ?? meta?.logoUrl ?? null
+  };
+}
+
+async function readTokenInfo(contract: string): Promise<TokenInfo> {
   const client = getClient();
   const meta = await client.getTokenMetadata(contract).catch(() => null);
   // The router reads get_metadata(), which can compute precision dynamically.
@@ -118,16 +150,7 @@ async function readTokenInfo(contract: string): Promise<TokenInfo> {
   const integerPrecision = typeof precisionRaw === "bigint" || Number.isSafeInteger(precisionRaw);
   const precision = integerPrecision && Number(precisionRaw) >= 0
     ? Math.min(30, Number(precisionRaw)) : null;
-  return {
-    contract,
-    name: override?.name ?? (meta?.name ?? contract),
-    symbol:
-      override?.symbol ??
-      (meta?.symbol ?? contract.replace(/^con_/, "").toUpperCase().slice(0, 8)),
-    logoUrl: override?.logoUrl ?? meta?.logoUrl ?? null,
-    logoSvg: meta?.logoSvg ?? null,
-    precision
-  };
+  return { ...tokenIdentity(contract, meta), precision };
 }
 
 export async function getBalance(contract: string, address: string): Promise<string> {

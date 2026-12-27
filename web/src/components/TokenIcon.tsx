@@ -1,7 +1,9 @@
+import { useState } from "react";
+
 import type { TokenInfo } from "../lib/tokens";
 
 interface Props {
-  token: Pick<TokenInfo, "symbol" | "logoUrl" | "logoSvg" | "contract"> | null;
+  token: Pick<TokenInfo, "symbol" | "logo" | "contract"> | null;
   size?: number;
 }
 
@@ -11,11 +13,8 @@ function colorFor(contract: string): string {
   return `hsl(${h}, 60%, 45%)`;
 }
 
-function svgDataUrl(svg: string): string {
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 export function TokenIcon({ token, size = 28 }: Props) {
+  const [broken, setBroken] = useState<string | null>(null);
   if (!token) {
     return (
       <span
@@ -26,29 +25,19 @@ export function TokenIcon({ token, size = 28 }: Props) {
       </span>
     );
   }
-  if (token.logoUrl) {
+  if (token.logo && token.logo !== broken) {
     return (
       <img
-        src={token.logoUrl}
+        src={token.logo}
         alt={token.symbol}
         className="token-icon"
         style={{ width: size, height: size }}
         loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setBroken(token.logo)}
       />
     );
   }
-  if (token.logoSvg) {
-    return (
-      <img
-        src={svgDataUrl(token.logoSvg)}
-        alt={token.symbol}
-        className="token-icon"
-        style={{ width: size, height: size }}
-        loading="lazy"
-      />
-    );
-  }
-  const sym = token.symbol.slice(0, 3).toUpperCase();
   return (
     <span
       className="token-icon token-icon-fallback"
@@ -59,7 +48,7 @@ export function TokenIcon({ token, size = 28 }: Props) {
         background: colorFor(token.contract)
       }}
     >
-      {sym.charAt(0)}
+      {[...token.symbol.toUpperCase()][0]}
     </span>
   );
 }

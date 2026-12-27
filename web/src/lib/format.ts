@@ -19,7 +19,7 @@ export function formatCompact(value: number | string | bigint): string {
   return COMPACT.format(n);
 }
 
-export function formatNumber(value: number | string | bigint, maxDecimals = 6): string {
+export function formatNumber(value: number | string | bigint, maxDecimals = 8): string {
   const n = toNumber(value);
   if (!Number.isFinite(n)) return "0";
   if (n === 0) return "0";
@@ -32,6 +32,8 @@ export function formatNumber(value: number | string | bigint, maxDecimals = 6): 
         : abs >= 0.0001
           ? Math.min(6, maxDecimals)
           : Math.min(8, maxDecimals);
+  const smallest = 10 ** -decimals;
+  if (abs < smallest / 2) return `${n < 0 ? "-" : ""}<${smallest.toFixed(decimals)}`;
   return n.toLocaleString("en-US", {
     maximumFractionDigits: decimals,
     minimumFractionDigits: 0

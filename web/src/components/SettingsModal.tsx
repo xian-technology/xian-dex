@@ -97,6 +97,11 @@ export function SettingsModal({ open, onClose, onChange }: Props) {
                 <span>%</span>
               </div>
             </div>
+            {slippageBpsFromPercent(slipInput) === null && (
+              <div className="warning small" role="status">
+                Enter 0 to 50, with a point for decimals. {settings.slippageBps / 100}% still applies.
+              </div>
+            )}
             {settings.slippageBps > 300 && (
               <div className="warning small">High slippage may result in unfavorable trades.</div>
             )}

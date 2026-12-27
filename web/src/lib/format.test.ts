@@ -12,6 +12,16 @@ describe("formatNumber", () => {
   });
 });
 
+describe("formatNumber with tiny amounts", () => {
+  it("does not show an amount as nothing", () => {
+    expect(formatNumber("0.00000001")).toBe("0.00000001");
+    expect(formatNumber("0.000000001")).toBe("<0.00000001");
+    expect(formatNumber("-0.000000001")).toBe("-<0.00000001");
+    expect(formatNumber("0.0004", 2)).toBe("<0.01");
+    expect(formatNumber(0)).toBe("0");
+  });
+});
+
 describe("formatPrice", () => {
   it("normalizes floating-point residue around a zero chart tick", () => {
     expect(formatPrice(2.78e-16)).toBe("0");

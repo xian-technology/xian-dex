@@ -7,7 +7,7 @@ import { useWallet } from "../hooks/useWallet";
 import { useRpcEpoch } from "../hooks/useRpcEpoch";
 import { getClient } from "../lib/xian";
 import { listAllPairs, getLpBalance, type PairInfo } from "../lib/dex";
-import { getTokenInfo, readCurrentBalances, type TokenInfo, rememberToken } from "../lib/tokens";
+import { getTokenInfo, readCurrentBalances, rememberToken, tokenIdentity, type TokenInfo } from "../lib/tokens";
 import { formatCompact, formatNumber, shortAddress, copyToClipboard } from "../lib/format";
 
 interface TokenRow {
@@ -54,16 +54,9 @@ export default function Portfolio() {
           .map((b) => {
             rememberToken(b.contract);
             return {
-              info: {
-                contract: b.contract,
-                name: b.name ?? b.contract,
-                symbol: b.symbol ?? b.contract.replace(/^con_/, "").toUpperCase().slice(0, 8),
-                logoUrl: b.logoUrl,
-                logoSvg: null,
-                precision: null
-              },
+              info: { ...tokenIdentity(b.contract, b), precision: null },
               balance: Number(b.balance ?? 0)
-            } as TokenRow;
+            };
           });
         const sorted = (list: TokenRow[]) => [...list].sort((a, b) => b.balance - a.balance);
         setTokens(sorted(rows));

@@ -576,6 +576,8 @@ button.badge:hover { filter: brightness(1.15); }
   cursor: pointer;
   transition: background 0.12s;
 }
+.token-choice { display: flex; align-items: center; }
+.token-choice .token-row { flex: 1; min-width: 0; text-align: left; }
 .token-row:hover { background: var(--bg-2); }
 .token-row.static { cursor: default; }
 .token-row.static:hover { background: transparent; }
@@ -1159,6 +1161,7 @@ button.badge:hover { filter: brightness(1.15); }
 .tx-row.tx-success { border-left: 3px solid var(--success); }
 .tx-row.tx-failed { border-left: 3px solid var(--danger); }
 .tx-row.tx-pending { border-left: 3px solid var(--accent); }
+.tx-row.tx-unknown { border-left: 3px solid var(--warning); }
 .tx-icon { padding-top: 2px; flex-shrink: 0; }
 .tx-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .tx-row-top {
@@ -1289,7 +1292,7 @@ button.badge:hover { filter: brightness(1.15); }
   .nav-links { padding: 3px; gap: 0; }
   .nav-link { padding: 6px 12px; font-size: 13px; }
   .app-main { padding: 20px 16px; }
-  .grid-2 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
   .position-row { grid-template-columns: 1fr; gap: 6px; }
   .position-amounts, .position-share { text-align: left; }
   .pool-card-body { grid-template-columns: 1fr; }

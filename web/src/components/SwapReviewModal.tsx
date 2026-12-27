@@ -107,21 +107,23 @@ export function SwapReviewModal({
           <div className="review-flow">
             <div className="review-side">
               <TokenIcon token={fromToken} size={36} />
-              <div>
+              <div className="token-row-text">
                 <div className="muted small">You pay</div>
                 <div className="review-amount" title={quote.amountIn}>
                   {formatNumber(quote.amountIn)} <span className="small">{fromToken.symbol}</span>
                 </div>
+                <div className="token-contract mono" title={fromToken.contract}>{fromToken.contract}</div>
               </div>
             </div>
             <div className="review-arrow">→</div>
             <div className="review-side">
               <TokenIcon token={toToken} size={36} />
-              <div>
+              <div className="token-row-text">
                 <div className="muted small">You receive (≈)</div>
                 <div className="review-amount" title={quote.amountOut}>
                   {formatNumber(quote.amountOut)} <span className="small">{toToken.symbol}</span>
                 </div>
+                <div className="token-contract mono" title={toToken.contract}>{toToken.contract}</div>
               </div>
             </div>
           </div>
