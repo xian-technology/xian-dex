@@ -33,7 +33,7 @@ import { fixedUnits, minimumAmountOutV2 } from "@xian-tech/dex";
 import { NO_COMMAS } from "@xian-tech/client";
 import { displayRate, liquidityDepositAmounts, positiveAmount, proportionalAmount } from "../lib/amounts";
 import { formatNumber } from "../lib/format";
-import { track } from "../lib/txHistory";
+import { outcomeNotice, track } from "../lib/txHistory";
 import { captureTxContext, type TxContext } from "../lib/txContext";
 import { txFailureMessage } from "../lib/txFailure";
 
@@ -210,14 +210,8 @@ export default function Liquidity() {
         { label: `Approve ${token.name}`, contract: token.contract, function: "approve" },
         (sender) => approveToken(token.contract, DEX_ROUTER, approvalAmount, sender),
       );
-      const confirmed = approval.status === "success";
-      toasts.update(id, {
-        kind: confirmed ? "success" : "info",
-        title: confirmed ? `${token.name} approved` : `${token.name} approval pending`,
-        message: approval.message,
-        txHash: approval.txHash,
-      });
-      return confirmed;
+      toasts.update(id, outcomeNotice(approval, `${token.name} approved`, `${token.name} approval pending`));
+      return approval.status === "success";
     } catch (error) {
       toasts.update(id, { kind: "error", title: `${token.name} approval failed`, message: txFailureMessage(error) });
       return false;
@@ -263,11 +257,7 @@ export default function Liquidity() {
       const result = await track(action, {
         label: `Add ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "addLiquidity",
       }, (sender) => addLiquidity(plan, sender));
-      const confirmed = result.status === "success";
-      toasts.update(id, {
-        kind: confirmed ? "success" : "info", title: confirmed ? "Liquidity added" : "Liquidity submitted",
-        message: result.message, txHash: result.txHash,
-      });
+      toasts.update(id, outcomeNotice(result, "Liquidity added", "Liquidity submitted"));
       setAmountA("");
       setAmountB("");
     } catch (error) {
@@ -318,11 +308,7 @@ export default function Liquidity() {
       const result = await track(action, {
         label: `Remove ${tokenA.symbol}/${tokenB.symbol} liquidity`, contract: DEX_ROUTER, function: "removeLiquidity",
       }, (sender) => removeLiquidity(plan, sender));
-      const confirmed = result.status === "success";
-      toasts.update(id, {
-        kind: confirmed ? "success" : "info", title: confirmed ? "Liquidity removed" : "Removal submitted",
-        message: result.message, txHash: result.txHash,
-      });
+      toasts.update(id, outcomeNotice(result, "Liquidity removed", "Removal submitted"));
       setRemoveAmount("");
     } catch (error) {
       const notice = { kind: "error" as const, title: "Remove liquidity stopped", message: txFailureMessage(error) };

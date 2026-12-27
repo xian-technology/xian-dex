@@ -32,6 +32,14 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 - SnakX no longer chooses a route through a token that takes a fee on transfers.
   The router refuses it, so a pair could not be traded while such a route
   promised the most.
+- SnakX no longer says that a transaction failed when the wallet gave no answer
+  or no block has it yet. It may have run, and trying again could pay twice.
+- SnakX shows the contract of both tokens before a swap, keeps the real XIAN at
+  the top of the token list, and removes hidden characters from names. A token
+  that a stranger sent you could look like XIAN.
+- The token list works with the keyboard, a broken logo falls back to a letter,
+  a tiny amount no longer shows as 0, and an unusable slippage is pointed out.
+- The swap page loads its tokens after a node that did not answer is back.
 - SnakX counts the protocol fee into a withdrawal. In a pool with much trading,
   withdrawals failed with the usual slippage setting.
 - SnakX says when the node does not answer. The pools page loaded forever, a

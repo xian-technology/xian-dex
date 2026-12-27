@@ -36,7 +36,7 @@ import {
   isValidContractName
 } from "../lib/format";
 import { amountHint, displayRate, positiveAmount } from "../lib/amounts";
-import { track } from "../lib/txHistory";
+import { outcomeNotice, track } from "../lib/txHistory";
 import { captureTxContext, type TxContext } from "../lib/txContext";
 import { txFailureMessage } from "../lib/txFailure";
 
@@ -103,6 +103,8 @@ export default function Swap() {
   const toasts = useToasts();
   const rpcEpoch = useRpcEpoch();
   const [searchParams, setSearchParams] = useSearchParams();
+  // The address follows the choice, so what was asked for would be gone once a node fails to answer.
+  const [link] = useState(searchParams);
   const [shared, setShared] = useState(false);
 
   const [fromToken, setFromToken] = useState<TokenInfo | null>(null);
@@ -133,13 +135,17 @@ export default function Swap() {
   useEffect(() => {
     let cancel = false;
     (async () => {
-      const from = searchParams.get("from");
-      const to = searchParams.get("to");
-      const amt = searchParams.get("amount");
+      const from = link.get("from");
+      const to = link.get("to");
+      const amt = link.get("amount");
       const seed = from && isValidContractName(from) ? from : NATIVE_TOKEN;
-      const xian = await getTokenInfo(seed).catch(() => null);
+      const xian = fromToken ?? await getTokenInfo(seed).catch(() => null);
       if (cancel) return;
-      if (!fromToken && xian) setFromToken(xian);
+      if (!xian) {
+        setQuoteError("The node did not answer. Refresh to try again.");
+        return;
+      }
+      setFromToken(xian);
       // Compare against the resolved seed, not the raw param — with no valid
       // "from", both sides would otherwise end up on the native token.
       if (to && isValidContractName(to) && to !== seed) {
@@ -155,7 +161,7 @@ export default function Swap() {
       cancel = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reloadKey, rpcEpoch]);
 
   // refresh fee tier when account changes
   useEffect(() => {
@@ -317,14 +323,8 @@ export default function Swap() {
         },
         (sender) => approveToken(fromToken.contract, DEX_ROUTER, amount, sender)
       );
-      const confirmed = approval.status === "success";
-      toasts.update(id, {
-        kind: confirmed ? "success" : "info",
-        title: confirmed ? `${fromToken.symbol} approved` : `${fromToken.symbol} approval pending`,
-        message: approval.message,
-        txHash: approval.txHash,
-      });
-      if (confirmed) setReloadKey((k) => k + 1);
+      toasts.update(id, outcomeNotice(approval, `${fromToken.symbol} approved`, `${fromToken.symbol} approval pending`));
+      if (approval.status === "success") setReloadKey((k) => k + 1);
     } catch (e) {
       toasts.update(id, {
         kind: "error",
@@ -379,13 +379,7 @@ export default function Swap() {
         },
         (sender) => swap(request, sender)
       );
-      const confirmed = result.status === "success";
-      toasts.update(id, {
-        kind: confirmed ? "success" : "info",
-        title: confirmed ? "Swap complete" : "Swap submitted",
-        message: result.message,
-        txHash: result.txHash
-      });
+      toasts.update(id, outcomeNotice(result, "Swap complete", "Swap submitted"));
       setAmountIn("");
       invalidatePairCache();
       setReloadKey((k) => k + 1);

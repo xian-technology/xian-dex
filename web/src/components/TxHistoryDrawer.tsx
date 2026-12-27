@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, Loader2, X, Trash2, ExternalLink } from "lucide-react";
+import { CheckCircle2, CircleHelp, XCircle, Loader2, X, Trash2, ExternalLink } from "lucide-react";
 import type { TxRecord, TxStatus } from "../lib/txHistory";
 import { formatAge, copyToClipboard, shortAddress } from "../lib/format";
 import { useModalBehavior } from "../hooks/useModalBehavior";
@@ -17,7 +17,9 @@ function statusIcon(status: TxStatus) {
       return <CheckCircle2 size={14} className="success" />;
     case "failed":
       return <XCircle size={14} className="error" />;
-    default:
+    case "unknown":
+      return <CircleHelp size={14} className="warning" />;
+    case "pending":
       return <Loader2 size={14} className="spin" />;
   }
 }

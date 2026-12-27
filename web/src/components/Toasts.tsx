@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle, Loader2, Info, X } from "lucide-react";
+import { CheckCircle2, CircleHelp, XCircle, Loader2, Info, X } from "lucide-react";
 import { useToasts, type Toast } from "../hooks/useToasts";
 
 function iconFor(t: Toast) {
@@ -9,6 +9,8 @@ function iconFor(t: Toast) {
       return <XCircle size={18} className="toast-icon toast-error" />;
     case "pending":
       return <Loader2 size={18} className="toast-icon toast-pending spin" />;
+    case "warning":
+      return <CircleHelp size={18} className="toast-icon warning" />;
     default:
       return <Info size={18} className="toast-icon" />;
   }

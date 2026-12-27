@@ -15,9 +15,9 @@ vi.mock("./xian", () => ({
   getClient: () => ({ getTx, waitForTx, getChainId: async () => "xian-local" })
 }));
 
-import { OUT_OF_CHI_MESSAGE } from "@xian-tech/web-kit";
+import { OUT_OF_CHI_MESSAGE, UnconfirmedError } from "@xian-tech/web-kit";
 import { TxNotFoundError, TxTimeoutError } from "@xian-tech/client";
-import { addTx, clearTxs, listTxs, reconcilePendingTxs, track } from "./txHistory";
+import { addTx, clearTxs, listTxs, outcomeNotice, reconcilePendingTxs, track } from "./txHistory";
 import { getClient } from "./xian";
 import { captureTxContext } from "./txContext";
 import type { SendCallResult } from "./wallet";
@@ -127,7 +127,9 @@ describe("reconcilePendingTxs", () => {
     expect(statusOf(freshNoHash.id)?.status).toBe("pending");
     expect(statusOf(borderNoHash.id)?.status).toBe("pending");
     expect(statusOf(borderMissing.id)?.status).toBe("pending");
-    expect(statusOf(staleNoHash.id)).toEqual({ status: "failed", message: "No tx hash recorded" });
+    expect(statusOf(staleNoHash.id)).toEqual({
+      status: "unknown", message: "The wallet gave no answer, so it may have been sent. Check your balances before you try again."
+    });
   });
 
   it("can settle a hashed submission after a stale lookup misses or the RPC is offline", async () => {
@@ -267,6 +269,12 @@ describe("track", () => {
     expect(listTxs(scope)[0]).toMatchObject({ status: "failed", txHash: "FAILED" });
   });
 
+  it("does not call a transaction failed when the wallet gave no clear answer", async () => {
+    const outcome = { status: "unknown", message: "It may have been sent." };
+    await expect(track(context, meta, async () => { throw new UnconfirmedError(outcome.message); })).resolves.toEqual(outcome);
+    expect(listTxs(scope)[0]).toMatchObject(outcome);
+  });
+
   it("records a rejected call with the failure message", async () => {
     await expect(
       track(context, meta, async () => {
@@ -274,5 +282,16 @@ describe("track", () => {
       })
     ).rejects.toThrow("Out of chi");
     expect(listTxs(scope)[0]).toMatchObject({ status: "failed", message: OUT_OF_CHI_MESSAGE });
+  });
+});
+
+describe("outcomeNotice", () => {
+  it.each([
+    ["success", "success", "Swap complete"],
+    ["pending", "info", "Swap submitted"],
+    ["unknown", "warning", "No answer from the wallet"]
+  ] as const)("announces a transaction that is %s", (status, kind, title) => {
+    const detail = { txHash: "AB", message: "why" };
+    expect(outcomeNotice({ status, ...detail }, "Swap complete", "Swap submitted")).toEqual({ kind, title, ...detail });
   });
 });

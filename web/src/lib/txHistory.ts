@@ -1,5 +1,5 @@
 import { transactionFailureReason } from "@xian-tech/types";
-import { sendCallFailureMessage } from "@xian-tech/web-kit";
+import { sendCallFailureMessage, UnconfirmedError } from "@xian-tech/web-kit";
 import { STORAGE_KEYS } from "./constants";
 import { txFailureMessage } from "./txFailure";
 import type { SendCallResult } from "./wallet";
@@ -8,7 +8,10 @@ import type { TxContext, TxScope } from "./txContext";
 
 const UNRECORDED_HASH_TIMEOUT_MS = 10 * 60 * 1000;
 
-export type TxStatus = "pending" | "success" | "failed";
+const NO_ANSWER = "The wallet gave no answer, so it may have been sent. Check your balances before you try again.";
+
+/** `unknown`: there is no hash to look for, and nobody can say whether it was sent. */
+export type TxStatus = "pending" | "success" | "failed" | "unknown";
 
 export interface TxRecord {
   id: string;
@@ -105,7 +108,7 @@ async function reconcileRecord(scope: TxScope, client: Client, record: TxRecord,
   // No hash means the wallet never even returned a submission ack.
   if (!record.txHash) {
     if (now - record.timestamp > UNRECORDED_HASH_TIMEOUT_MS) {
-      updateTx(scope, record.id, { status: "failed", message: "No tx hash recorded" });
+      updateTx(scope, record.id, { status: "unknown", message: NO_ANSWER });
     }
     return;
   }
@@ -137,10 +140,12 @@ export async function track(
   try {
     result = await call({ chainId: scope.chainId, expectedSender: scope.expectedSender });
   } catch (e) {
-    updateTx(scope, record.id, {
-      status: "failed",
+    const outcome: TxOutcome = {
+      status: e instanceof UnconfirmedError ? "unknown" : "failed",
       message: txFailureMessage(e)
-    });
+    };
+    updateTx(scope, record.id, outcome);
+    if (outcome.status === "unknown") return outcome;
     throw e;
   }
   let outcome: TxOutcome = { status: "pending", txHash: result.txHash };
@@ -160,4 +165,11 @@ export async function track(
   }
   if (outcome.status === "failed") throw new Error(outcome.message ?? "Transaction failed");
   return outcome;
+}
+
+/** How to announce a transaction that did not fail. */
+export function outcomeNotice({ status, txHash, message }: TxOutcome, done: string, submitted: string) {
+  if (status === "success") return { kind: "success" as const, title: done, txHash, message };
+  if (status === "pending") return { kind: "info" as const, title: submitted, txHash, message };
+  return { kind: "warning" as const, title: "No answer from the wallet", txHash, message };
 }
