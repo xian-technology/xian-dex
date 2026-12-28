@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -96,3 +98,21 @@ def test_bootstrap_leaves_rpc_discovery_to_the_stack_unless_overridden(monkeypat
     args = parser.parse_args(["--rpc-url", url])
     command = bootstrap._build_command(args, stack)
     assert command[command.index("--rpc-url") + 1] == url
+
+
+def test_a_failed_deployment_says_why(tmp_path: Path) -> None:
+    stack_dir = tmp_path / "xian-stack"
+    (stack_dir / "scripts").mkdir(parents=True)
+    (stack_dir / "scripts" / "backend.py").touch()
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\necho 'the node did not answer' >&2\nexit 3\n")
+    uv.chmod(0o755)
+
+    result = subprocess.run(
+        [sys.executable, bootstrap.__file__, "--stack-dir", str(stack_dir)],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+    )
+
+    assert (result.returncode, result.stderr) == (3, "the node did not answer\n")

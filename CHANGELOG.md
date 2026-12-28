@@ -52,3 +52,4 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
   withdrawals failed with the usual slippage setting.
 - SnakX says when the node does not answer. The pools page loaded forever, a
   pool was "not found" and the portfolio looked empty.
+- `scripts/bootstrap_dex.py` says why a deployment failed.

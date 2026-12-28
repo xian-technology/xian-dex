@@ -191,16 +191,15 @@ def main() -> None:
         command,
         cwd=stack_dir,
         env=_stack_environment(),
-        check=True,
-        capture_output=True,
+        stdout=subprocess.PIPE,
         text=True,
     )
+    if result.returncode:  # The stack has already said why on stderr.
+        raise SystemExit(result.returncode)
     try:
         stack_payload = json.loads(result.stdout) if result.stdout.strip() else {}
     except json.JSONDecodeError:
         stack_payload = {"stdout": result.stdout}
-    if result.stderr:
-        stack_payload["stderr"] = result.stderr
     stack_payload.update(payload)
     print(json.dumps(stack_payload, indent=2, sort_keys=True))
 
