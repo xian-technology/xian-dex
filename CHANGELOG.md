@@ -6,6 +6,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-28
+
 ### Added
 
 - SnakX works with a wallet on the phone through WalletConnect.
