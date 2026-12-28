@@ -100,7 +100,10 @@ export default function Swap() {
 
   const [fromToken, setFromToken] = useState<TokenInfo | null>(null);
   const [toToken, setToToken] = useState<TokenInfo | null>(null);
-  const [amountIn, setAmountIn] = useState("");
+  const [amountIn, setAmountIn] = useState(() => {
+    const amount = link.get("amount") ?? "";
+    return positiveAmount(amount) ? amount : "";
+  });
   const [pickFrom, setPickFrom] = useState(false);
   const [pickTo, setPickTo] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -122,13 +125,12 @@ export default function Swap() {
     && latestQuote.hops.at(-1)?.toToken === toToken?.contract && latestQuote.feeBps === feeBps
     ? latestQuote : null;
 
-  // seed tokens from URL params (?from=&to=&amount=) or fall back to native
+  // seed tokens from URL params (?from=&to=) or fall back to native
   useEffect(() => {
     let cancel = false;
     (async () => {
       const from = link.get("from");
       const to = link.get("to");
-      const amt = link.get("amount");
       const seed = from && isValidContractName(from) ? from : NATIVE_TOKEN;
       const xian = fromToken ?? await getTokenInfo(seed).catch(() => null);
       if (cancel) return;
@@ -143,9 +145,6 @@ export default function Swap() {
         const target = await getTokenInfo(to).catch(() => null);
         if (cancel) return;
         if (target && !toToken) setToToken(target);
-      }
-      if (amt && positiveAmount(amt) && !amountIn) {
-        setAmountIn(amt);
       }
     })();
     return () => {
