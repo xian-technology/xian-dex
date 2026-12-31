@@ -62,7 +62,7 @@ class TestExactOutputQuote(unittest.TestCase):
         for name in ("con_pairs", "con_dex"):
             cls.client.submit((ROOT / "src" / f"{name}.py").read_text(), name=name)
         cls.client.submit(NO_PRECISION_TOKEN, name="con_no_precision")
-        for precision in PRECISIONS[1:]:
+        for precision in (*PRECISIONS[1:], 28, 29):
             cls.client.submit(
                 PRECISION_TOKEN,
                 name=token_name(precision),
@@ -168,6 +168,85 @@ class TestExactOutputQuote(unittest.TestCase):
         self.assert_exact_inverse(
             decimal.Decimal(7), decimal.Decimal(1000), decimal.Decimal(100), 0, 0, 0
         )
+
+    def test_inverse_finds_the_first_sufficient_input_even_if_a_later_one_misses(self):
+        # Rounding the numerator can make an output dip between two hits.
+        # Start at the lower bound without rounding and try every input from
+        # there using the forward contract. No smaller input could work.
+        cases = [
+            ("1", "0.08", "0.049", 0, None, 2),
+            ("1", "0.094", "0.08742", 30, None, None),
+            ("1", "0.0112", "0.00896", 30, 29, None),
+            ("1", "0.00237", "0.0010191", 30, 28, None),
+            ("1", "3.95e-25", "3.3575e-25", 0, 6, None),
+            ("1", "1.72e-25", "1.3072e-25", 30, 6, None),
+            # Fractional reserves exercise exact integer slopes in the inverse.
+            ("1.000000000000000000000000000009", "0.207", "0.2", 0, 29, None),
+            ("1.000000000000000000000000000017", "0.186", "0.185", 0, 28, None),
+            ("1.000000000000000000000000000011", "0.061", "0.059", 30, None, None),
+        ]
+        for source, reserve, request, fee, precision, output_precision in cases:
+            with self.subTest(reserve=reserve, request=request, fee=fee):
+                reserve_in = decimal.Decimal(source)
+                reserve_out = decimal.Decimal(reserve)
+                requested = decimal.Decimal(request)
+                target = requested.quantize(
+                    unit(output_precision), rounding=decimal.ROUND_CEILING, context=WIDE
+                )
+                lower = WIDE.divide(
+                    WIDE.multiply(WIDE.multiply(target, reserve_in), 10000),
+                    WIDE.multiply(WIDE.subtract(reserve_out, target), 10000 - fee),
+                ).quantize(unit(precision), rounding=decimal.ROUND_CEILING, context=WIDE)
+                for step in range(100):
+                    offered = WIDE.add(lower, WIDE.multiply(step, unit(precision)))
+                    if self.quote_out(offered, reserve_in, reserve_out, fee, output_precision) >= requested:
+                        break
+                else:
+                    self.fail("reference quote did not reach the target")
+                quoted = self.dex.getAmountIn(
+                    amountOut=requested,
+                    reserveIn=reserve_in,
+                    reserveOut=reserve_out,
+                    feeBps=fee,
+                    tokenIn=token_name(precision),
+                    tokenOut=token_name(output_precision),
+                )
+                self.assertEqual(decimal.Decimal(str(quoted)), offered)
+
+    def test_valid_large_quotes_do_not_overflow_when_converted_to_scaled_units(self):
+        for reserve_in, reserve_out, expected in (
+            ("1e32", "2", "1e32"),
+            ("1e29", "1.000000000000000000000000000001", "1e59"),
+        ):
+            with self.subTest(reserve_in=reserve_in):
+                amount = self.dex.getAmountIn(
+                    amountOut=1,
+                    reserveIn=decimal.Decimal(reserve_in),
+                    reserveOut=decimal.Decimal(reserve_out),
+                    feeBps=0,
+                )
+                self.assertEqual(decimal.Decimal(str(amount)), decimal.Decimal(expected))
+                self.assertEqual(self.quote_out(amount, reserve_in, reserve_out, 0, None), 1)
+
+    def test_exact_initial_quote_skips_the_long_fee_cycle(self):
+        # With one whole output token in reserve the numerator is exact.
+        # A 29-place input should not pay to search 100 fee remainders.
+        def cost(precision):
+            output = self.dex.getAmountIn(
+                amountOut=decimal.Decimal("0.05"),
+                reserveIn=1,
+                reserveOut=1,
+                feeBps=30,
+                tokenIn=token_name(precision),
+                metering=True,
+                chi=1_000_000,
+                return_full_output=True,
+            )
+            self.assertEqual(output["status_code"], 0, output["result"])
+            self.assertGreater(output["chi_used"], 0)
+            return output["chi_used"]
+
+        self.assertLess(cost(29), 2 * cost(18))
 
     def test_amount_in_without_tokens_uses_the_full_decimal_grid(self):
         amount_in = self.dex.getAmountIn(amountOut=50, reserveIn=1000, reserveOut=1000, feeBps=30)

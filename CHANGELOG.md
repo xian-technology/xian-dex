@@ -8,6 +8,9 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Fixed
 
+- `getAmountIn` finds the cheapest sufficient input even when rounding
+  makes the next larger input miss the target. Large valid quotes no
+  longer overflow while converting to 30-decimal units.
 - The swap helper leaves fractions below the source token's precision
   with the seller. It reverses the trade if a transfer fee would leave
   unspent tokens in the helper.

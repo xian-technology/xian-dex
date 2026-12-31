@@ -88,6 +88,30 @@ What the DEX contracts guarantee and where they differ from what you may expect.
   `tokenOut`'s precision, reaches `amountOut`. Omitted tokens use the full
   30-digit decimal grid.
 
+### Why the inverse checks the first reachable amount
+
+The router rounds the product of fee-adjusted input and output reserve
+down before dividing. Several successive inputs can therefore have the
+same rounded numerator and growing denominators. An output that reached
+the requested amount can fall below it again. A binary search would miss
+some cheaper inputs.
+
+In integer units of 10⁻³⁰, let `S = 10**30`, `a` be the input after the fee,
+`x` and `y` the input and output reserves, and `t` the requested output rounded
+up to the output token's precision. The trade reaches its target exactly when
+
+```text
+ceil(t * (x + a) / S) <= floor(y * a / S)
+```
+
+The inverse checks the first possible input on the token grid. If it falls
+short, it finds the first point where the interval between those two bounds
+contains an integer. It removes whole slopes and exchanges the axes when both
+slopes are fractional, reducing the denominators at each exchange. At 30 bps,
+28- and 29-decimal inputs have a repeating fee remainder, so the search checks
+each offset in that cycle. The final candidate also has to pass the forward
+quote with its usual decimal limits.
+
 ## The Helper Contract
 
 - `con_dex_helper.py` requires an explicit absolute `deadline`; relative

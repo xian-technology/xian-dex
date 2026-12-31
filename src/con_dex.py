@@ -292,12 +292,13 @@ MAX_AMOUNT_IN_SEARCH_STEPS = 256
 
 
 def to_units(value: decimal):
-	# Contract decimals carry 30 fractional digits, so this is exact.
-	return int(value * DECIMAL_SCALE)
+	# Keep scaled whole units out of the decimal range.
+	whole = int(value)
+	return whole * DECIMAL_SCALE + int((value - whole) * DECIMAL_SCALE)
 
 
 def from_units(units: int):
-	return decimal(str(units)) / DECIMAL_SCALE
+	return units // DECIMAL_SCALE + (units % DECIMAL_SCALE) / DECIMAL_SCALE
 
 
 def ceil_div(numerator: int, denominator: int):
@@ -324,6 +325,75 @@ def input_units_for_fee_adjusted(amount_with_fee: int, fee_bps: int, unit: int):
 	)
 
 
+def first_price_step(reserve_in: int, reserve_out: int, target: int, step: int, offset: int):
+	# A fee-adjusted input a = step*k + offset succeeds iff there is an integer
+	# m in [target * (reserve_in + a) / S, reserve_out * a / S], where S is
+	# DECIMAL_SCALE. The router rounds down its numerator before dividing,
+	# so a larger input can actually miss a target that a smaller one met.
+	lower, lower_bias, lower_scale = target * step, target * (reserve_in + offset), DECIMAL_SCALE
+	upper, upper_bias, upper_scale = reserve_out * step, reserve_out * offset, DECIMAL_SCALE
+	k = ceil_div(lower_bias - upper_bias, upper - lower)
+	previous = []
+	for iteration in range(MAX_AMOUNT_IN_SEARCH_STEPS):
+		# Subtract a whole multiple of k from both bounds. The lower slope
+		# is now in [0, 1). The upper slope is always greater.
+		whole = lower // lower_scale
+		lower -= whole * lower_scale
+		upper -= whole * upper_scale
+		needed = ceil_div(lower * k + lower_bias, lower_scale)
+		available = (upper * k + upper_bias) // upper_scale
+		if available >= needed:
+			break
+		if lower == 0:
+			k = ceil_div(needed * upper_scale - upper_bias, upper)
+			break
+		if upper >= upper_scale:
+			# After subtracting k, the bounds move apart. They straddle
+			# no integer yet, so the first to hit an integer wins.
+			hit = ceil_div(lower_bias - (available - k) * lower_scale, lower_scale - lower)
+			if upper > upper_scale:
+				hit = min(hit, ceil_div((needed - k) * upper_scale - upper_bias, upper - upper_scale))
+			k = hit
+			break
+		# Both slopes are in (0, 1). Seek the first reachable m instead,
+		# exchanging the axes. Denominators become Euclidean remainders.
+		previous.append((upper, upper_bias, upper_scale))
+		k = needed
+		upper, upper_bias, upper_scale, lower, lower_bias, lower_scale = (
+			lower_scale, -lower_bias, lower, upper_scale, -upper_bias, upper
+		)
+	else:
+		assert False, 'SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED'
+	while previous:
+		slope, bias, scale = previous.pop()
+		k = ceil_div(k * scale - bias, slope)
+	return step * k + offset
+
+
+def first_sufficient_input(reserve_in: int, reserve_out: int, target: int, unit: int, fee_bps: int):
+	# Most requests reach the target at the first possible grid point.
+	first = input_units_for_fee_adjusted(ceil_div(target * reserve_in, reserve_out - target), fee_bps, unit)
+	credited = first * (FEE_DENOMINATOR - fee_bps) // FEE_DENOMINATOR
+	if (credited * reserve_out // DECIMAL_SCALE) * DECIMAL_SCALE >= target * (reserve_in + credited):
+		return first
+	# With the full input grid, every fee-adjusted unit is reachable.
+	increment = (FEE_DENOMINATOR - fee_bps) * unit
+	if increment <= FEE_DENOMINATOR:
+		adjusted = first_price_step(reserve_in, reserve_out, target, 1, 0)
+	else:
+		# Fee rounding repeats every period input steps. Usually this is
+		# one step. At 29 or 28 decimals a 30 bps fee takes 100 or 10.
+		period = 1
+		while increment * period % FEE_DENOMINATOR:
+			period = period * 10
+		step = increment * period // FEE_DENOMINATOR
+		adjusted = first_price_step(reserve_in, reserve_out, target, step, 0)
+		for residue in range(1, period):
+			offset = residue * increment // FEE_DENOMINATOR
+			adjusted = min(adjusted, first_price_step(reserve_in, reserve_out, target, step, offset))
+	return input_units_for_fee_adjusted(adjusted, fee_bps, unit)
+
+
 def get_amount_in_for_fee(amountOut: decimal, reserveIn: decimal, reserveOut: decimal, fee_bps: int, tokenIn: str = None, tokenOut: str = None):
 	validate_fee_bps(fee_bps)
 	assert amountOut > 0, 'SNAKX: INSUFFICIENT_OUTPUT_AMOUNT'
@@ -335,35 +405,12 @@ def get_amount_in_for_fee(amountOut: decimal, reserveIn: decimal, reserveOut: de
 	reserve_out = to_units(reserveOut)
 	assert reserve_out > target, 'SNAKX: INSUFFICIENT_LIQUIDITY'
 
-	# get_amount_out_for_fee yields floor(floor(a * R_out / S) * S / (R_in + a))
-	# for fee-adjusted amount a (all in 1e-30 units, S = 1e30). It reaches the
-	# target only if a >= target * R_in / (R_out - target), and always does once
-	# a >= (target * R_in + S) / (R_out - target). Search between those bounds
-	# with the router's own quote so the result is its exact inverse.
-	low = input_units_for_fee_adjusted(
-		ceil_div(target * reserve_in, reserve_out - target), fee_bps, in_unit
-	)
-	if quote_reaches(low, reserveIn, reserveOut, fee_bps, tokenOut, amountOut):
-		return from_units(low)
-	high = input_units_for_fee_adjusted(
-		ceil_div(target * reserve_in + DECIMAL_SCALE, reserve_out - target), fee_bps, in_unit
-	)
-	for step in range(MAX_AMOUNT_IN_SEARCH_STEPS):
-		if high - low <= in_unit:
-			return from_units(high)
-		middle = low + ((high - low) // in_unit // 2) * in_unit
-		if quote_reaches(middle, reserveIn, reserveOut, fee_bps, tokenOut, amountOut):
-			high = middle
-		else:
-			low = middle
-	assert False, 'SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED'
-
-
-def quote_reaches(input_units: int, reserveIn: decimal, reserveOut: decimal, fee_bps: int, tokenOut: str, amountOut: decimal):
-	quoted = get_amount_out_for_fee(from_units(input_units), reserveIn, reserveOut, fee_bps)
-	if tokenOut is not None:
-		quoted = normalize_token_amount(tokenOut, quoted)
-	return quoted >= amountOut
+	amount = from_units(first_sufficient_input(reserve_in, reserve_out, target, in_unit, fee_bps))
+	# Verify the forward arithmetic too. Its intermediate decimals have
+	# stricter magnitude limits than the integer calculation above.
+	quoted = get_amount_out_for_fee(amount, reserveIn, reserveOut, fee_bps)
+	assert to_units(quoted) >= target, 'SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED'
+	return amount
 
 
 @export
