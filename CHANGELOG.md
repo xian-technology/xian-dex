@@ -8,6 +8,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Fixed
 
+- Swaps and liquidity operations refuse blank recipients even if a token
+  accepts them. LP accounts and exchange owners must also be nonblank.
 - Multi-hop quotes and swaps now reject consecutive hops through the same
   pair with `SNAKX: INVALID_PATH`. Such quotes previously failed at execution.
 - The router and helper refuse transfers that charge the sender more

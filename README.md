@@ -199,6 +199,8 @@ defaults, event fields, and error messages.
   can also invalidate the quote because the first swap changes its reserves.
 - **Router-driven liquidity.** Only the router credits a pair. Tokens sent straight to
   `con_pairs` belong to no pair.
+- **Accounts.** Supply a nonblank swap or liquidity recipient, LP account and
+  exchange owner. The contracts do not trim account names before using them.
 - **The bundle and the interface are the source for consumers.** Deploy from
   `contract-bundle.json` and plan calls from `dex-interface.json`, not by parsing `src/`.
 - **No automation here.** Event-driven actions, schedulers and fillers belong in

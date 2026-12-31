@@ -17,7 +17,7 @@ def token(tmp_path):
     return token
 
 
-@pytest.mark.parametrize("target", [LOWER.upper(), "aB" * 32, " " + LOWER, LOWER + "\n"])
+@pytest.mark.parametrize("target", [LOWER.upper(), "aB" * 32, " " + LOWER, LOWER + "\n", " \t"])
 @pytest.mark.parametrize("operation", ["transfer", "transfer_from", "mint", "approve"])
 def test_lp_token_rejects_noncanonical_recipient_atomically(token, operation, target):
     arguments = {"amount": 5, "to": target}
@@ -28,7 +28,7 @@ def test_lp_token_rejects_noncanonical_recipient_atomically(token, operation, ta
         arguments["main_account"] = "alice"
         signer = "bob"
 
-    with pytest.raises(AssertionError, match="canonical lowercase"):
+    with pytest.raises(AssertionError, match="canonical lowercase" if target.strip() else "non-empty"):
         getattr(token, operation)(**arguments, signer=signer)
 
     assert token.balance_of(address="alice") == 20

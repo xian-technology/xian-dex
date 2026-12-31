@@ -349,6 +349,51 @@ class TestDexRouter(unittest.TestCase):
         )
         return token, pair, lp_token, added[2]
 
+    def test_swaps_reject_blank_destinations_even_when_the_output_token_accepts_them(self):
+        token, pair, _, _ = self.bootstrap_integer_pair()
+        before = self.pairs.getReserves(pair=pair)
+        with self.assertRaisesRegex(AssertionError, "INVALID_ACCOUNT"):
+            self.swap("swapExactTokenForToken", "currency", pair, to=" \t")
+        self.assertEqual(self.pairs.getReserves(pair=pair), before)
+        self.assertEqual(token.balance_of(address=" \t"), 0)
+
+    def test_blank_liquidity_recipient_cannot_lock_deposits(self):
+        token, pair, _, _ = self.bootstrap_integer_pair()
+        before = token.balance_of(address=self.lp)
+        reserves = self.pairs.getReserves(pair=pair)
+        with self.assertRaisesRegex(AssertionError, "INVALID_ACCOUNT"):
+            self.dex.addLiquidity(
+                tokenA="con_integer",
+                tokenB="currency",
+                amountADesired=100,
+                amountBDesired=100,
+                amountAMin=0,
+                amountBMin=0,
+                to=" \t",
+                deadline=self.deadline,
+                signer=self.lp,
+                environment={"now": self.now},
+            )
+        self.assertEqual(self.pairs.getReserves(pair=pair), reserves)
+        self.assertEqual(token.balance_of(address=self.lp), before)
+
+    def test_withdrawing_to_a_blank_destination_preserves_lp_balance(self):
+        _, _, lp_token, liquidity = self.bootstrap_integer_pair()
+        lp_token.approve(amount=liquidity, to="con_dex", signer=self.lp)
+        with self.assertRaisesRegex(AssertionError, "INVALID_ACCOUNT"):
+            self.dex.removeLiquidity(
+                tokenA="con_integer",
+                tokenB="currency",
+                liquidity=liquidity,
+                amountAMin=0,
+                amountBMin=0,
+                to=" \t",
+                deadline=self.deadline,
+                signer=self.lp,
+                environment={"now": self.now},
+            )
+        self.assertEqual(lp_token.balance_of(address=self.lp), liquidity)
+
     def test_pool_snapshot_keeps_reserves_and_lp_supply_together(self):
         _, pair, _, _ = self.bootstrap_integer_pair()
         snapshot = self.pairs.getPoolSnapshot(pair=pair)

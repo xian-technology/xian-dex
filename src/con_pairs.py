@@ -84,7 +84,7 @@ def locked_assert(condition: bool, message: str):
 
 REQUIRED_TOKEN_EXPORTS = ("transfer_from", "transfer", "balance_of")
 # Hash of the canonical source of con_lp_token, which no comment or layout changes.
-LP_TOKEN_SOURCE_HASH = "a629cff105f38570270eb603b82370bfef2b0c2226595f6cf4244864d2896ded"
+LP_TOKEN_SOURCE_HASH = "dbca826c32a7da2527c478cb1cb4474bafbdc9a24272e49a609543d5a909ab22"
 
 
 def assert_token_contract(token: str):
@@ -164,9 +164,15 @@ def normalize_token_amount(token: str, amount: decimal, round_up: bool = False):
 		return int(result)
 	return result
 
-def require_account(account: str):
-	assert isinstance(account, str) and account != "", "SNAKX: INVALID_ACCOUNT"
+def nonblank_account_key(account: str):
+	assert isinstance(account, str), "SNAKX: INVALID_ACCOUNT"
 	key = account.strip()
+	assert key != "", "SNAKX: INVALID_ACCOUNT"
+	return key
+
+
+def require_account(account: str):
+	key = nonblank_account_key(account)
 	if len(key) != 64 or account == key.lower():
 		return
 	for character in key:
@@ -338,6 +344,7 @@ def safeTransferFromPair(pair: int, token: str, to: str, value: decimal):
 
 
 def pay_from_pair(pair: int, token: str, to: str, value: decimal):
+	nonblank_account_key(to)
 	# Measured around this one transfer: only the token's own code runs in between,
 	# so the other token of the pair cannot make its receiver look short-changed.
 	t = load_token(token)
@@ -581,6 +588,7 @@ def swap_impl(pair: int, amount0Out: decimal, amount1Out: decimal, to: Any, fee_
 @export
 def burn(pair: int, to: str):
 	assert not LOCK.get(), "SNAKX: LOCKED"
+	nonblank_account_key(to)
 	LOCK.set(True)
 	
 	reserve0, reserve1, ignore = getReserves(pair)
@@ -625,6 +633,7 @@ def internal_mint(pair: int, to: str, value: decimal):
 @export
 def mint(pair: int, to: str):
 	assert not LOCK.get(), "SNAKX: LOCKED"
+	nonblank_account_key(to)
 	LOCK.set(True)
 	
 	reserve0, reserve1, ignore = getReserves(pair)

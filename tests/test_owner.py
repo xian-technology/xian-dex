@@ -12,7 +12,7 @@ OWNER = "a" * 64
 DEPLOYER = "b" * 64
 SUCCESSOR = "c" * 64
 STRANGER = "d" * 64
-NOT_ACCOUNTS = ["", "A" * 64, " " + "a" * 64, 7]
+NOT_ACCOUNTS = ["", " \t", "A" * 64, " " + "a" * 64, 7]
 
 
 class Dex:
