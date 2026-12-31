@@ -8,6 +8,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Fixed
 
+- The router and helper refuse transfers that charge the sender more
+  than the agreed input. Fees deducted from the amount received still work.
 - `getAmountIn` finds the cheapest sufficient input even when rounding
   makes the next larger input miss the target. Large valid quotes no
   longer overflow while converting to 30-decimal units.

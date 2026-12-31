@@ -63,6 +63,10 @@ What the DEX contracts guarantee and where they differ from what you may expect.
 
 ## Fee-on-Transfer Tokens
 
+- The router and helper check the payer's balance around every input
+  transfer. If a token debits more than the agreed input, the transaction
+  rolls back with `SNAKX: EXCESSIVE_INPUT`. This also applies to liquidity
+  deposits and the helper's purchase limit.
 - No registration is needed. Every swap calculates from what arrived. When less arrives
   than was sent, the router flags the token in `fee_on_transfer_tokens`, usually in the
   first deposit, so clients can quote after the fee. A flagged token cannot be the bridge

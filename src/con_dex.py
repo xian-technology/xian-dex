@@ -88,7 +88,9 @@ def transfer_into_pairs(token: str, src: str, amount: decimal):
 	amount = normalize_token_amount(token, amount)
 	assert amount > 0, 'SNAKX: INSUFFICIENT_INPUT_AMOUNT'
 	balance_before = actual_balance(token, DEX_PAIRS)
+	sender_before = actual_balance(token, src)
 	load_token(token).transfer_from(amount, DEX_PAIRS, src)
+	assert sender_before - actual_balance(token, src) <= amount, 'SNAKX: EXCESSIVE_INPUT'
 	received = actual_balance(token, DEX_PAIRS) - balance_before
 	recognize_fee_token(token, amount, received)
 	return received

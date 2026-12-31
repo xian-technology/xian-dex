@@ -24,12 +24,15 @@ def pull_and_swap(
 ):
     token_contract = importlib.import_module(token)
     balance_before = token_contract.balance_of(address=ctx.this) or 0
+    sender_before = token_contract.balance_of(address=ctx.caller) or 0
     token_contract.transfer_from(
         amount=amount,
         to=ctx.this,
         main_account=ctx.caller
     )
     balance_after = token_contract.balance_of(address=ctx.this) or 0
+    sender_after = token_contract.balance_of(address=ctx.caller) or 0
+    assert sender_before - sender_after <= amount, "SNAKX: EXCESSIVE_INPUT"
     received = balance_after - balance_before
     assert received > 0, "No input tokens received"
     token_contract.approve(amount=received, to=DEX_CONTRACT)

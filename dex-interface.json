@@ -257,7 +257,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "source_sha256": "c4fd85c0578cc5714128c211be06857d6e19e32ba66117ce98082c9c14f91db7",
+      "source_sha256": "bb4c2fb131e758eb0a7d83590809eaee3fc118dd1ac59946f4d550d8ccf43555",
       "deploy_default": true,
       "description": "Preferred router for liquidity, quotes, and single- or multi-hop swaps.",
       "functions": [
@@ -297,7 +297,7 @@
         {"name": "ZeroFeeTraderUpdated", "fields": [{"name": "account", "type": "str", "indexed": true}, {"name": "enabled", "type": "bool", "indexed": false}]}
       ],
       "errors": {
-        "messages": ["SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED", "SNAKX: EXPIRED", "SNAKX: FORBIDDEN", "SNAKX: INSUFFICIENT_AMOUNT", "SNAKX: INSUFFICIENT_A_AMOUNT", "SNAKX: INSUFFICIENT_B_AMOUNT", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_PATH", "SNAKX: INVALID_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_PAIR", "SNAKX: UNSUPPORTED_INTERMEDIATE_FEE_TOKEN"],
+        "messages": ["SNAKX: AMOUNT_IN_SEARCH_EXHAUSTED", "SNAKX: EXCESSIVE_INPUT", "SNAKX: EXPIRED", "SNAKX: FORBIDDEN", "SNAKX: INSUFFICIENT_AMOUNT", "SNAKX: INSUFFICIENT_A_AMOUNT", "SNAKX: INSUFFICIENT_B_AMOUNT", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_PATH", "SNAKX: INVALID_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_PAIR", "SNAKX: UNSUPPORTED_INTERMEDIATE_FEE_TOKEN"],
         "unlabeled_assertions": 1
       }
     },
@@ -305,7 +305,7 @@
       "name": "con_dex_helper",
       "role": "helper",
       "path": "src/con_dex_helper.py",
-      "source_sha256": "69b7082deae263e4c8752190e2182049bf4be1e6db7107fee5009497fb710756",
+      "source_sha256": "a45c68b4179963a5252a90c14454be32aa86826bd84f317842a4c6bf6f1dae4b",
       "deploy_default": true,
       "description": "Single-pair buy and sell convenience entrypoints.",
       "functions": [
@@ -314,7 +314,7 @@
       ],
       "events": [],
       "errors": {
-        "messages": ["Amount must be positive", "Deadline is required", "No input tokens received", "Pair does not exist", "Pool output below requested amount", "Required input {input_amount} exceeds max_input {max_input}", "Trade deadline has expired", "Unspent input in the helper", "max_input must be positive", "min_out must be positive"],
+        "messages": ["Amount must be positive", "Deadline is required", "No input tokens received", "Pair does not exist", "Pool output below requested amount", "Required input {input_amount} exceeds max_input {max_input}", "SNAKX: EXCESSIVE_INPUT", "Trade deadline has expired", "Unspent input in the helper", "max_input must be positive", "min_out must be positive"],
         "unlabeled_assertions": 0
       }
     },

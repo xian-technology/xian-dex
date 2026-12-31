@@ -17,6 +17,7 @@ LP_TOKEN_PATH = DEX_SOURCE_ROOT / "con_lp_token.py"
 PLAIN_TOKEN = """
 balances = Hash(default_value=0)
 approved = Hash(default_value=0)
+sender_fee = Hash(default_value=0)
 
 @construct
 def seed():
@@ -40,7 +41,7 @@ def transfer_from(amount: decimal, to: str, main_account: str):
     assert approved[main_account, ctx.caller] >= amount
     assert balances[main_account] >= amount
     approved[main_account, ctx.caller] -= amount
-    balances[main_account] -= amount
+    balances[main_account] -= amount + sender_fee[main_account]
     balances[to] += amount
 
 @export
@@ -411,6 +412,41 @@ class TestDexHelper(unittest.TestCase):
         self.assertGreaterEqual(received, 50)
         self.assertAmountEqual(received, 50)
         self.assertEqual(self.currency.balance_of(address="con_dex_helper"), 0)
+
+    def test_helper_rejects_a_sender_fee_above_the_signed_maximum(self):
+        self.client.raw_driver.set("currency.sender_fee:" + self.trader, 1)
+        maximum = self.dex.getAmountIn(amountOut=50, reserveIn=1000, reserveOut=1000, feeBps=30)
+        with self.assertRaisesRegex(AssertionError, "EXCESSIVE_INPUT"):
+            self.helper.buy(
+                buy_token="con_plain_out",
+                sell_token="currency",
+                amount=50,
+                max_input=maximum,
+                deadline=self.deadline,
+                signer=self.trader,
+                environment={"now": self.now},
+            )
+        self.assertEqual(self.currency.balance_of(address=self.trader), 5000)
+        self.assertEqual(self.currency.approved[self.trader, "con_dex_helper"], 5000)
+        self.assertEqual(self.currency.balance_of(address="con_dex_helper"), 0)
+
+    def test_router_rejects_a_sender_fee_above_the_exact_input(self):
+        self.client.raw_driver.set("currency.sender_fee:" + self.trader, 1)
+        reserves = self.pairs.getReserves(pair=self.pair_id)
+        with self.assertRaisesRegex(AssertionError, "EXCESSIVE_INPUT"):
+            self.dex.swapExactTokenForToken(
+                amountIn=50,
+                amountOutMin=1,
+                pair=self.pair_id,
+                src="currency",
+                to=self.trader,
+                deadline=self.deadline,
+                signer=self.trader,
+                environment={"now": self.now},
+            )
+        self.assertEqual(self.currency.balance_of(address=self.trader), 5000)
+        self.assertEqual(self.currency.approved[self.trader, "con_dex"], 5000)
+        self.assertEqual(self.pairs.getReserves(pair=self.pair_id), reserves)
 
     def test_helper_buy_respects_zero_fee_signer_tier(self):
         standard_quote = self.helper.buy(
