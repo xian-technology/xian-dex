@@ -305,16 +305,16 @@
       "name": "con_dex_helper",
       "role": "helper",
       "path": "src/con_dex_helper.py",
-      "source_sha256": "5df99437489a8fa5f2791cfd9e252664eb85c720a8ebc86884fe268dc20fd77e",
+      "source_sha256": "69b7082deae263e4c8752190e2182049bf4be1e6db7107fee5009497fb710756",
       "deploy_default": true,
       "description": "Single-pair buy and sell convenience entrypoints.",
       "functions": [
-        {"name": "buy", "interaction": "write", "arguments": [{"name": "buy_token", "type": "str", "required": true}, {"name": "sell_token", "type": "str", "required": true}, {"name": "amount", "type": "decimal", "required": true}, {"name": "max_input", "type": "decimal", "required": true}, {"name": "deadline", "type": "datetime.datetime", "required": true}], "returns": "tuple<decimal,decimal>", "safety": ["approval_required", "deadline", "slippage", "signer_fee_tier", "fee_on_transfer"]},
-        {"name": "sell", "interaction": "write", "arguments": [{"name": "sell_token", "type": "str", "required": true}, {"name": "buy_token", "type": "str", "required": true}, {"name": "amount", "type": "decimal", "required": true}, {"name": "min_out", "type": "decimal", "required": true}, {"name": "deadline", "type": "datetime.datetime", "required": true}], "returns": "tuple<decimal,decimal>", "safety": ["approval_required", "deadline", "slippage", "signer_fee_tier", "fee_on_transfer"]}
+        {"name": "buy", "interaction": "write", "arguments": [{"name": "buy_token", "type": "str", "required": true}, {"name": "sell_token", "type": "str", "required": true}, {"name": "amount", "type": "decimal", "required": true}, {"name": "max_input", "type": "decimal", "required": true}, {"name": "deadline", "type": "datetime.datetime", "required": true}], "returns": "tuple<decimal,decimal>", "safety": ["approval_required", "deadline", "slippage", "precision", "signer_fee_tier", "fee_on_transfer"]},
+        {"name": "sell", "interaction": "write", "arguments": [{"name": "sell_token", "type": "str", "required": true}, {"name": "buy_token", "type": "str", "required": true}, {"name": "amount", "type": "decimal", "required": true}, {"name": "min_out", "type": "decimal", "required": true}, {"name": "deadline", "type": "datetime.datetime", "required": true}], "returns": "tuple<decimal,decimal>", "safety": ["approval_required", "deadline", "slippage", "precision", "signer_fee_tier", "fee_on_transfer"]}
       ],
       "events": [],
       "errors": {
-        "messages": ["Amount must be positive", "Deadline is required", "No input tokens received", "Pair does not exist", "Pool output below requested amount", "Required input {input_amount} exceeds max_input {max_input}", "Trade deadline has expired", "max_input must be positive", "min_out must be positive"],
+        "messages": ["Amount must be positive", "Deadline is required", "No input tokens received", "Pair does not exist", "Pool output below requested amount", "Required input {input_amount} exceeds max_input {max_input}", "Trade deadline has expired", "Unspent input in the helper", "max_input must be positive", "min_out must be positive"],
         "unlabeled_assertions": 0
       }
     },

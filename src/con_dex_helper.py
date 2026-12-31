@@ -19,7 +19,9 @@ def pair_for(token_x: str, token_y: str):
     return pair_id
 
 
-def pull_and_approve(token: str, amount: decimal):
+def pull_and_swap(
+    token: str, amount: decimal, pair: int, minimum: decimal, deadline: datetime.datetime
+):
     token_contract = importlib.import_module(token)
     balance_before = token_contract.balance_of(address=ctx.this) or 0
     token_contract.transfer_from(
@@ -31,7 +33,20 @@ def pull_and_approve(token: str, amount: decimal):
     received = balance_after - balance_before
     assert received > 0, "No input tokens received"
     token_contract.approve(amount=received, to=DEX_CONTRACT)
-    return received
+    output = importlib.import_module(
+        DEX_CONTRACT
+    ).swapExactTokenForTokenSupportingFeeOnTransferTokens(
+        amountIn=received,
+        amountOutMin=minimum,
+        pair=pair,
+        src=token,
+        to=ctx.caller,
+        deadline=deadline
+    )
+    # A transfer fee can leave a fraction the router cannot spend.
+    remaining = token_contract.balance_of(address=ctx.this) or 0
+    assert remaining == balance_before, "Unspent input in the helper"
+    return output
 
 
 @export
@@ -71,15 +86,7 @@ def buy(
         f"Required input {input_amount} exceeds max_input {max_input}"
     )
 
-    received_input = pull_and_approve(sell_token, input_amount)
-    output_amount = dex.swapExactTokenForTokenSupportingFeeOnTransferTokens(
-        amountIn=received_input,
-        amountOutMin=0,
-        pair=pair_id,
-        src=sell_token,
-        to=ctx.caller,
-        deadline=deadline
-    )
+    output_amount = pull_and_swap(sell_token, input_amount, pair_id, 0, deadline)
     # Check gross pool output independently of any tax charged to the recipient.
     after_0, after_1, not_used = dex_pairs.getReserves(pair_id)
     reserve_after = after_0 if buy_is_token0 else after_1
@@ -102,16 +109,9 @@ def sell(
     require_trade_window(deadline)
 
     pair_id = pair_for(buy_token, sell_token)
-    received_input = pull_and_approve(sell_token, amount)
-    output_amount = importlib.import_module(
-        DEX_CONTRACT
-    ).swapExactTokenForTokenSupportingFeeOnTransferTokens(
-        amountIn=received_input,
-        amountOutMin=min_out,
-        pair=pair_id,
-        src=sell_token,
-        to=ctx.caller,
-        deadline=deadline
-    )
-
-    return amount, output_amount
+    # The router rounds down to the source token's precision. Leave the rest
+    # with the trader instead of pulling it into the helper.
+    dex = importlib.import_module(DEX_CONTRACT)
+    input_amount = dex.getAmountsOut(amountIn=amount, src=sell_token, path=[pair_id])[0]
+    output_amount = pull_and_swap(sell_token, input_amount, pair_id, min_out, deadline)
+    return input_amount, output_amount

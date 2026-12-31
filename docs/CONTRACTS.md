@@ -101,8 +101,12 @@ What the DEX contracts guarantee and where they differ from what you may expect.
   `sell(sell_token, buy_token, amount, min_out, deadline)` reverts when the
   recipient receives less than `min_out`. A bound computed inside the
   transaction would follow a manipulated price and protect nothing.
-- The helper approves only the input credited to it for that call. When the
-  input token charges fees on both transfer legs, use the router directly to
-  avoid the extra transfer or use helper `sell` with a recipient minimum.
+- `sell` pulls and reports the input rounded down to the token's precision.
+  For a whole-token market, selling 2.99 spends 2 and leaves 0.99 with
+  the trader. The signed `min_out` still applies in full.
+- The helper approves only the input credited to it for that call. If a
+  transfer fee leaves a fraction the router cannot spend, the helper
+  reverts the entire trade. Use the router directly to avoid the extra
+  transfer and its fee.
 - Helper quoting is fee-tier aware, so zero-fee market-maker signers do not
   overpay when using the helper path.

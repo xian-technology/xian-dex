@@ -6,6 +6,12 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ## Unreleased
 
+### Fixed
+
+- The swap helper leaves fractions below the source token's precision
+  with the seller. It reverses the trade if a transfer fee would leave
+  unspent tokens in the helper.
+
 ## 0.3.0 - 2026-12-28
 
 ### Added

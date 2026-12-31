@@ -198,11 +198,13 @@ class TestDexHelper(unittest.TestCase):
                 environment={"now": self.now},
             )
 
-    def bootstrap_taxed_source(self):
-        taxed_source = PLAIN_TOKEN.replace(
+    def bootstrap_taxed_source(self, *, whole_units=False):
+        source = PLAIN_TOKEN.replace(
             "balances[to] += amount", "balances[to] += amount * 0.95"
         ).replace("return balances[address]", "return balances[address] or None")
-        self.client.submit(taxed_source, name="con_taxed")
+        if whole_units:
+            source += '\n@export\ndef get_metadata():\n    return {"precision": 0}\n'
+        self.client.submit(source, name="con_taxed")
         token = self.client.get_contract_proxy("con_taxed")
         token.transfer(amount=5000, to=self.trader)
         token.approve(amount=5000, to="con_dex_helper", signer=self.trader)
@@ -253,6 +255,47 @@ class TestDexHelper(unittest.TestCase):
 
     def test_helper_sell_preserves_existing_helper_balance(self):
         self.assert_taxed_source_sale(seed_helper=True)
+
+    def test_sell_pulls_only_the_quoted_amount_before_a_transfer_fee(self):
+        token, _ = self.bootstrap_taxed_source(whole_units=True)
+        before = token.balance_of(address=self.trader)
+        # 20 reaches the helper as 19. The extra 0.99 must stay with the trader.
+        spent, received = self.helper.sell(
+            sell_token="con_taxed",
+            buy_token="currency",
+            amount=ContractingDecimal("20.99"),
+            min_out=1,
+            deadline=self.deadline,
+            signer=self.trader,
+            environment={"now": self.now},
+        )
+        self.assertEqual(spent, 20)
+        self.assertGreater(received, 1)
+        self.assertEqual(before - token.balance_of(address=self.trader), spent)
+        self.assertEqual(token.approved["con_dex_helper", "con_dex"], 0)
+        self.assertIsNone(token.balance_of(address="con_dex_helper"))
+
+    def test_sell_rolls_back_if_the_transfer_fee_leaves_untradable_change(self):
+        token, pair = self.bootstrap_taxed_source(whole_units=True)
+        token.transfer(amount=20, to="con_dex_helper")
+        before = token.balance_of(address=self.trader)
+        reserves = self.pairs.getReserves(pair=pair)
+        # 3 reaches the helper as 2.85, but only 2 can go to the pool.
+        with self.assertRaisesRegex(AssertionError, "Unspent input"):
+            self.helper.sell(
+                sell_token="con_taxed",
+                buy_token="currency",
+                amount=3,
+                min_out=1,
+                deadline=self.deadline,
+                signer=self.trader,
+                environment={"now": self.now},
+            )
+        self.assertEqual(token.balance_of(address=self.trader), before)
+        self.assertEqual(token.balance_of(address="con_dex_helper"), 19)
+        self.assertEqual(token.approved[self.trader, "con_dex_helper"], 5000)
+        self.assertIsNone(token.approved["con_dex_helper", "con_dex"])
+        self.assertEqual(self.pairs.getReserves(pair=pair), reserves)
 
     def test_helper_buy_rolls_back_if_taxed_input_cannot_fund_requested_output(self):
         token, pair = self.bootstrap_taxed_source()
