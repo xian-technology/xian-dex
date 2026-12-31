@@ -316,39 +316,25 @@ def lpTokenFor(pair: int):
 def safeTransferFromPair(pair: int, token: str, to: str, value: decimal):
 	value = normalize_token_amount(token, value)
 	locked_assert(value >= 0 and value <= MAXIMUM_BALANCE, 'p2a Invalid value!')
+	if token == pairs[pair, "token0"]:
+		key = "balance0"
+	elif token == pairs[pair, "token1"]:
+		key = "balance1"
+	else:
+		locked_assert(False, "p2a Wrong token!")
+		return False
+
+	locked_assert(pairs[pair, key] >= value, 'p2a Not enough coins to send!')
 	t = load_token(token)
-	#tok_balances = ForeignHash(foreign_contract=token, foreign_name='balances')
-	prev_balance = t.balance_of(ctx.this)
-
-	if(prev_balance == None):
-		prev_balance = 0
-
-
-	if(token == pairs[pair, "token0"]):
-		locked_assert(pairs[pair, "balance0"] >= value, 'p2a Not enough coins to send!')
-		t.transfer(value, to)
-		#new_balance = tok_balances[ctx.this]
-		new_balance = t.balance_of(ctx.this)
-		locked_assert(new_balance >= 0, "p2a Negative balance!")
-		pairs[pair, "balance0"] = pairs[pair, "balance0"] + new_balance - prev_balance
-		locked_assert(pairs[pair, "balance0"] >= 0, "p2a Negative pair balance0!")
-		return True
-
-
-	elif(token == pairs[pair, "token1"]):
-		locked_assert(pairs[pair, "balance1"] >= value, 'p2a Not enough coins to send!')
-		t.transfer(value, to)
-		#new_balance = tok_balances[ctx.this]
-		new_balance = t.balance_of(ctx.this)
-		locked_assert(new_balance >= 0, "p2a Negative balance!")
-		pairs[pair, "balance1"] = pairs[pair, "balance1"] + new_balance - prev_balance
-		locked_assert(pairs[pair, "balance1"] >= 0, "p2a Negative pair balance1!")
-		return True
-		
-	
-	locked_assert(False, "p2a Wrong token!")
-	
-	return False
+	before = t.balance_of(ctx.this) or 0
+	t.transfer(value, to)
+	after = t.balance_of(ctx.this) or 0
+	locked_assert(after >= 0, "p2a Negative balance!")
+	# A sender surcharge would come out of the remaining providers' reserves.
+	debit = before - after
+	locked_assert(debit <= value, "SNAKX: EXCESSIVE_DEBIT")
+	pairs[pair, key] -= debit
+	return True
 
 
 def pay_from_pair(pair: int, token: str, to: str, value: decimal):

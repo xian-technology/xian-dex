@@ -47,7 +47,7 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "source_sha256": "642a10370423fb59197ef07a879b0a9733a878f2e1afe5fa2f5fbf7483a1bec2",
+      "source_sha256": "d0ee791fa1fde438a25de1e8fc643b44b54ecd07f6eaeb4af33192e32517de33",
       "deploy_default": true,
       "description": "Pair factory, reserve accounting, pair swaps, and LP-token binding.",
       "functions": [
@@ -248,7 +248,7 @@
       ],
       "errors": {
         "messages": [
-          "Negative supply!", "SNAKX: ALREADY_OWNER", "SNAKX: BAD_ORDER", "SNAKX: BALANCE OVERFLOW", "SNAKX: FORBIDDEN", "SNAKX: IDENTICAL_ADDRESSES", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_LIQUIDITY_BURNED", "SNAKX: INSUFFICIENT_LIQUIDITY_MINTED", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_ACCOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_FEE_STATE", "SNAKX: INVALID_LP_BURN_SOURCE", "SNAKX: INVALID_LP_TOKEN", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_TO", "SNAKX: INVALID_TOKEN", "SNAKX: K", "SNAKX: LOCKED", "SNAKX: LP_TOKEN_ALREADY_REGISTERED", "SNAKX: LP_TOKEN_AS_PAIR_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: LP_TOKEN_NOT_REGISTERED", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_LP_TOKEN", "SNAKX: NO_PENDING_OWNER", "SNAKX: PAIR_EXISTS", "SNAKX: PAIR_TOKEN_AS_LP_TOKEN", "SNAKX: TokenA OVERFLOW", "SNAKX: TokenB OVERFLOW", "SNAKX: token0_missing", "SNAKX: token1_missing", "p2a Invalid value!", "p2a Negative balance!", "p2a Negative pair balance0!", "p2a Negative pair balance1!", "p2a Not enough coins to send!", "p2a Wrong token!", "p2p Invalid value!", "p2p Negative balance!", "p2p No token in TO", "p2p Not enough coins to send!", "p2p Wrong token!"
+          "Negative supply!", "SNAKX: ALREADY_OWNER", "SNAKX: BAD_ORDER", "SNAKX: BALANCE OVERFLOW", "SNAKX: EXCESSIVE_DEBIT", "SNAKX: FORBIDDEN", "SNAKX: IDENTICAL_ADDRESSES", "SNAKX: INSUFFICIENT_INPUT_AMOUNT", "SNAKX: INSUFFICIENT_LIQUIDITY", "SNAKX: INSUFFICIENT_LIQUIDITY_BURNED", "SNAKX: INSUFFICIENT_LIQUIDITY_MINTED", "SNAKX: INSUFFICIENT_OUTPUT_AMOUNT", "SNAKX: INVALID_ACCOUNT", "SNAKX: INVALID_FEE_BPS", "SNAKX: INVALID_FEE_STATE", "SNAKX: INVALID_LP_BURN_SOURCE", "SNAKX: INVALID_LP_TOKEN", "SNAKX: INVALID_PAIR", "SNAKX: INVALID_TO", "SNAKX: INVALID_TOKEN", "SNAKX: K", "SNAKX: LOCKED", "SNAKX: LP_TOKEN_ALREADY_REGISTERED", "SNAKX: LP_TOKEN_AS_PAIR_TOKEN", "SNAKX: LP_TOKEN_MISMATCH", "SNAKX: LP_TOKEN_NOT_REGISTERED", "SNAKX: NEGATIVE_AMOUNT", "SNAKX: NO_LP_TOKEN", "SNAKX: NO_PENDING_OWNER", "SNAKX: PAIR_EXISTS", "SNAKX: PAIR_TOKEN_AS_LP_TOKEN", "SNAKX: TokenA OVERFLOW", "SNAKX: TokenB OVERFLOW", "SNAKX: token0_missing", "SNAKX: token1_missing", "p2a Invalid value!", "p2a Negative balance!", "p2a Not enough coins to send!", "p2a Wrong token!", "p2p Invalid value!", "p2p Negative balance!", "p2p No token in TO", "p2p Not enough coins to send!", "p2p Wrong token!"
         ],
         "unlabeled_assertions": 0
       }

@@ -27,7 +27,7 @@ def seed():
 def transfer(amount: decimal, to: str):
     assert amount > 0
     assert balances[ctx.caller] >= amount
-    balances[ctx.caller] -= amount
+    balances[ctx.caller] -= amount + sender_fee[ctx.caller]
     balances[to] += amount
 
 @export
@@ -447,6 +447,44 @@ class TestDexHelper(unittest.TestCase):
         self.assertEqual(self.currency.balance_of(address=self.trader), 5000)
         self.assertEqual(self.currency.approved[self.trader, "con_dex"], 5000)
         self.assertEqual(self.pairs.getReserves(pair=self.pair_id), reserves)
+
+    def assert_no_pool_surcharge(self, token):
+        opts = dict(deadline=self.deadline, environment={"now": self.now})
+        self.dex.addLiquidity(
+            tokenA="currency",
+            tokenB="con_plain_out",
+            amountADesired=1000,
+            amountBDesired=1000,
+            amountAMin=1000,
+            amountBMin=1000,
+            to=self.trader,
+            signer=self.trader,
+            **opts,
+        )
+        lp = self.client.get_contract_proxy("con_lp_helper_out")
+        lp.approve(amount=100, to="con_dex", signer=self.lp)
+        before = lp.balance_of(address=self.lp)
+        reserves = self.pairs.getReserves(pair=self.pair_id)
+        self.client.raw_driver.set(token + ".sender_fee:con_pairs", 1)
+        with self.assertRaisesRegex(AssertionError, "EXCESSIVE_DEBIT"):
+            self.dex.removeLiquidity(
+                tokenA="currency",
+                tokenB="con_plain_out",
+                liquidity=100,
+                amountAMin=100,
+                amountBMin=100,
+                to=self.lp,
+                signer=self.lp,
+                **opts,
+            )
+        self.assertEqual(self.pairs.getReserves(pair=self.pair_id), reserves)
+        self.assertEqual(lp.balance_of(address=self.lp), before)
+
+    def test_liquidity_exit_cannot_charge_remaining_providers_a_token0_fee(self):
+        self.assert_no_pool_surcharge("con_plain_out")
+
+    def test_liquidity_exit_cannot_charge_remaining_providers_a_token1_fee(self):
+        self.assert_no_pool_surcharge("currency")
 
     def test_helper_buy_respects_zero_fee_signer_tier(self):
         standard_quote = self.helper.buy(

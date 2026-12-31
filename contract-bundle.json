@@ -14,7 +14,7 @@
       "name": "con_pairs",
       "role": "pairs",
       "path": "src/con_pairs.py",
-      "sha256": "642a10370423fb59197ef07a879b0a9733a878f2e1afe5fa2f5fbf7483a1bec2",
+      "sha256": "d0ee791fa1fde438a25de1e8fc643b44b54ecd07f6eaeb4af33192e32517de33",
       "deploy_order": 10,
       "default_chi": 50000
     },

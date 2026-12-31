@@ -10,6 +10,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 - The router and helper refuse transfers that charge the sender more
   than the agreed input. Fees deducted from the amount received still work.
+- A swap or withdrawal can no longer charge the remaining liquidity
+  providers an extra fee when the pool sends out tokens.
 - `getAmountIn` finds the cheapest sufficient input even when rounding
   makes the next larger input miss the target. Large valid quotes no
   longer overflow while converting to 30-decimal units.
