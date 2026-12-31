@@ -8,6 +8,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Fixed
 
+- Multi-hop quotes and swaps now reject consecutive hops through the same
+  pair with `SNAKX: INVALID_PATH`. Such quotes previously failed at execution.
 - The router and helper refuse transfers that charge the sender more
   than the agreed input. Fees deducted from the amount received still work.
 - A swap or withdrawal can no longer charge the remaining liquidity

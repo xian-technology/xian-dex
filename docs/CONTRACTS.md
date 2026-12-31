@@ -61,6 +61,15 @@ What the DEX contracts guarantee and where they differ from what you may expect.
   its `kLast` baseline lazily at the next liquidity event, so growth accumulated
   while fees were disabled is never charged retroactively after re-enabling.
 
+## Multi-hop routes
+
+Each hop forwards its output to the next pair. A pair cannot forward to itself,
+so quotes and swaps reject consecutive uses of the same pair with
+`SNAKX: INVALID_PATH`. Use a different pair for every hop. Quotes use the
+initial reserves for each pair, so revisiting an earlier pair after other
+hops can produce a quote that fails at execution. A route may return to its
+starting token through distinct pairs.
+
 ## Fee-on-Transfer Tokens
 
 - The router and helper check the payer's balance around every input

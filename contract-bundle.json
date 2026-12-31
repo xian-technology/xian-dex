@@ -22,7 +22,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "sha256": "bb4c2fb131e758eb0a7d83590809eaee3fc118dd1ac59946f4d550d8ccf43555",
+      "sha256": "b65e88a2df3b5661fc8953a71fe6ee32e4c2a198a89e10ec6dfa4536f95da932",
       "deploy_order": 20,
       "default_chi": 50000
     },

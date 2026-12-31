@@ -1191,6 +1191,20 @@ class TestDexRouter(unittest.TestCase):
                 pair=pair_id, amount0=1, amount1=0, signer=self.operator
             )
 
+    def test_router_rejects_an_immediate_return_through_the_same_pair(self):
+        _, pair, _, _ = self.bootstrap_integer_pair()
+        args = dict(amountIn=100, src="currency", path=[pair, pair], signer=self.trader)
+        with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_PATH"):
+            self.dex.getAmountsOut(**args)
+        with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_PATH"):
+            self.dex.swapExactTokensForTokens(
+                **args,
+                amountOutMin=1,
+                to=self.trader,
+                deadline=self.deadline,
+                environment={"now": self.now},
+            )
+
     def test_multi_hop_path_validation_and_execution(self):
         pair_ab, _, _ = self.create_pair(
             "con_plain_mid",

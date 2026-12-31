@@ -104,10 +104,13 @@ def transfer_lp_into_pairs(pair: int, src: str, amount: decimal):
 
 def validate_path(src: str, path: list):
 	current = src
+	previous = None
 	for pair in path:
 		token0 = pairsmap[pair, "token0"]
 		token1 = pairsmap[pair, "token1"]
 		assert token0 is not None and token1 is not None, 'SNAKX: INVALID_PAIR'
+		assert pair != previous, 'SNAKX: INVALID_PATH'
+		previous = pair
 		assert current == token0 or current == token1, 'SNAKX: INVALID_PATH'
 		current = token1 if current == token0 else token0
 	return current
