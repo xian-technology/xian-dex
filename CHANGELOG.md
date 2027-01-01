@@ -8,6 +8,7 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ### Fixed
 
+- The bundle's source revision now reproduces all four advertised contract hashes.
 - Swaps and liquidity operations refuse blank recipients even if a token
   accepts them. LP accounts and exchange owners must also be nonblank.
 - Multi-hop quotes and swaps now reject consecutive hops through the same
