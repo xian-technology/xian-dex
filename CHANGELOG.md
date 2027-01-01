@@ -6,6 +6,8 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ## Unreleased
 
+## 0.4.0 - 2027-01-01
+
 ### Breaking
 
 - Use each pair at most once per route. Quotes and swaps reject repeated

@@ -253,7 +253,7 @@ wheels = [
 
 [[package]]
 name = "xian-dex"
-version = "0.3.0"
+version = "0.4.0"
 source = { virtual = "." }
 dependencies = [
     { name = "xian-tech-accounts" },
@@ -302,7 +302,7 @@ source = { directory = "../xian-contracting/packages/xian-compiler-core" }
 
 [[package]]
 name = "xian-tech-contracting"
-version = "1.5.0"
+version = "1.6.0"
 source = { editable = "../xian-contracting" }
 dependencies = [
     { name = "xian-tech-compiler-core" },
@@ -330,7 +330,7 @@ dev = [
 
 [[package]]
 name = "xian-tech-linter"
-version = "0.7.0"
+version = "0.7.1"
 source = { editable = "../xian-linter" }
 dependencies = [
     { name = "pydantic" },
@@ -348,12 +348,12 @@ dev = [
 
 [[package]]
 name = "xian-tech-runtime-types"
-version = "0.1.9"
+version = "0.2.0"
 source = { editable = "../xian-contracting/packages/xian-runtime-types" }
 
 [[package]]
 name = "xian-tech-vm-core"
-version = "0.4.0"
+version = "0.5.0"
 source = { directory = "../xian-contracting/packages/xian-vm-core" }
 dependencies = [
     { name = "xian-tech-runtime-types" },
