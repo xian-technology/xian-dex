@@ -103,17 +103,19 @@ def transfer_lp_into_pairs(pair: int, src: str, amount: decimal):
 
 
 def validate_path(src: str, path: list):
+	assert path, 'SNAKX: INVALID_PATH'
 	current = src
-	previous = None
+	seen = set()
 	for pair in path:
+		# The same storage key can arrive as a number or as text.
+		key = str(pair)
+		assert key not in seen, 'SNAKX: INVALID_PATH'
+		seen.add(key)
 		token0 = pairsmap[pair, "token0"]
 		token1 = pairsmap[pair, "token1"]
 		assert token0 is not None and token1 is not None, 'SNAKX: INVALID_PAIR'
-		assert pair != previous, 'SNAKX: INVALID_PATH'
-		previous = pair
 		assert current == token0 or current == token1, 'SNAKX: INVALID_PATH'
 		current = token1 if current == token0 else token0
-	return current
 
 
 def assert_no_fee_token_between(src: str, path: list):
@@ -440,10 +442,8 @@ def getAmountIn(
 
 def get_amounts_out_for_fee(amountIn: decimal, src: str, path: list, fee_bps: int):
 	validate_fee_bps(fee_bps)
-	assert len(path) >= 1, 'SNAKX: INVALID_PATH'
 	pairs = PAIRS()
 	amounts = [amountIn]
-	validate_path(src, path)
 	
 	for x in range(0, len(path)):
 		tok0 = pairsmap[path[x], "token0"]
@@ -467,6 +467,7 @@ def get_amounts_out_for_fee(amountIn: decimal, src: str, path: list, fee_bps: in
 
 @export
 def getAmountsOut(amountIn: decimal, src: str, path: list):
+	validate_path(src, path)
 	return get_amounts_out_for_fee(
 		normalize_token_amount(src, amountIn),
 		src,
@@ -492,7 +493,7 @@ def swap_to_recipient(pair: int, src: str, amount: decimal, minimum: decimal, to
 def swap_exact_input(amountIn: decimal, amountOutMin: decimal, path: list, src: str, to: str, deadline: datetime.datetime):
 	assert now < deadline, 'SNAKX: EXPIRED'
 	assert amountOutMin >= 0, "SNAKX: NEGATIVE_AMOUNT"
-	assert path, 'SNAKX: INVALID_PATH'
+	validate_path(src, path)
 	pairs = PAIRS()
 	fee_bps = current_trade_fee_bps()
 

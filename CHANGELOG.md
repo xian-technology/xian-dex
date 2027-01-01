@@ -6,13 +6,17 @@ Earlier releases are on [GitHub](https://github.com/xian-technology/xian-dex/rel
 
 ## Unreleased
 
+### Breaking
+
+- Use each pair at most once per route. Quotes and swaps reject repeated
+  pairs with `SNAKX: INVALID_PATH`, even in reverse. You can still return
+  to the starting token through distinct pairs.
+
 ### Fixed
 
 - The bundle's source revision now reproduces all four advertised contract hashes.
 - Swaps and liquidity operations refuse blank recipients even if a token
   accepts them. LP accounts and exchange owners must also be nonblank.
-- Multi-hop quotes and swaps now reject consecutive hops through the same
-  pair with `SNAKX: INVALID_PATH`. Such quotes previously failed at execution.
 - The router and helper refuse transfers that charge the sender more
   than the agreed input. Fees deducted from the amount received still work.
 - A swap or withdrawal can no longer charge the remaining liquidity

@@ -35,7 +35,7 @@
       "minter_only": "Only the configured con_pairs minter may mint or burn canonical LP tokens.",
       "owner_only": "Only the DEX owner may submit this transaction.",
       "ownership_handover": "The owner names a successor, who takes over both DEX contracts by accepting. Only this successor may accept.",
-      "path": "Validate that each pair exists and that adjacent pairs are distinct and connect in the declared order.",
+      "path": "Check that pairs exist, connect in order and occur only once, even in reverse. Tokens may repeat.",
       "precision": "Round settlement amounts down to the token precision. Compare actual receipts against the caller's exact minimums.",
       "router_only": "Only con_dex may call this pair-accounting or router-fee primitive.",
       "signer_fee_tier": "Quotes depend on ctx.signer; quote and submit with the same signer identity.",
@@ -257,7 +257,7 @@
       "name": "con_dex",
       "role": "router",
       "path": "src/con_dex.py",
-      "source_sha256": "b65e88a2df3b5661fc8953a71fe6ee32e4c2a198a89e10ec6dfa4536f95da932",
+      "source_sha256": "cc851ff28089dae00999b6e47e89234725692abc8b17465abf59cd22dd118ab1",
       "deploy_default": true,
       "description": "Preferred router for liquidity, quotes, and single- or multi-hop swaps.",
       "functions": [

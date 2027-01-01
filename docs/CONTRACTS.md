@@ -63,12 +63,11 @@ What the DEX contracts guarantee and where they differ from what you may expect.
 
 ## Multi-hop routes
 
-Each hop forwards its output to the next pair. A pair cannot forward to itself,
-so quotes and swaps reject consecutive uses of the same pair with
-`SNAKX: INVALID_PATH`. Use a different pair for every hop. Quotes use the
-initial reserves for each pair, so revisiting an earlier pair after other
-hops can produce a quote that fails at execution. A route may return to its
-starting token through distinct pairs.
+Use each pair at most once. Quotes use the initial reserves of each pair,
+which change as a swap executes. The router rejects quotes and swaps that
+revisit a pair with `SNAKX: INVALID_PATH`, even when the second hop through
+that pair goes in the opposite direction. A route can return to its starting
+token through distinct pairs.
 
 ## Fee-on-Transfer Tokens
 

@@ -194,9 +194,9 @@ defaults, event fields, and error messages.
 
 - **One coupled system.** Contracts and web app ship together. Review and validate them as
   one product.
-- **Swap routes.** Choose a different pair for each hop. The router rejects
-  consecutive uses of one pair. Reusing an earlier pair later in the route
-  can also invalidate the quote because the first swap changes its reserves.
+- **Swap routes.** Choose a different pair for each hop. Quotes and swaps
+  reject any repeated pair, even in reverse. You can return to the starting
+  token through different pairs.
 - **Router-driven liquidity.** Only the router credits a pair. Tokens sent straight to
   `con_pairs` belong to no pair.
 - **Accounts.** Supply a nonblank swap or liquidity recipient, LP account and

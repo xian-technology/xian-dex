@@ -1241,6 +1241,8 @@ class TestDexRouter(unittest.TestCase):
         args = dict(amountIn=100, src="currency", path=[pair, pair], signer=self.trader)
         with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_PATH"):
             self.dex.getAmountsOut(**args)
+        # A bad path must fail before the router asks the token for a transfer.
+        self.currency.approve(amount=0, to="con_dex", signer=self.trader)
         with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_PATH"):
             self.dex.swapExactTokensForTokens(
                 **args,
@@ -1249,6 +1251,76 @@ class TestDexRouter(unittest.TestCase):
                 deadline=self.deadline,
                 environment={"now": self.now},
             )
+
+    def cycle_pairs(self):
+        self.client.submit(PLAIN_TOKEN, name="con_third")
+        third = self.client.get_contract_proxy("con_third")
+        third.transfer(amount=2000, to=self.lp)
+        third.approve(amount=2000, to="con_dex", signer=self.lp)
+        pairs = []
+        for token_a, token_b in (
+            ("currency", "con_plain_mid"),
+            ("con_plain_mid", "con_plain_out"),
+            ("con_plain_out", "currency"),
+            ("con_plain_out", "con_third"),
+            ("con_third", "con_plain_mid"),
+        ):
+            pair, _, _ = self.create_pair(token_a, token_b)
+            self.dex.addLiquidity(
+                tokenA=token_a,
+                tokenB=token_b,
+                amountADesired=1000,
+                amountBDesired=1000,
+                amountAMin=1000,
+                amountBMin=1000,
+                to=self.lp,
+                deadline=self.deadline,
+                signer=self.lp,
+                environment={"now": self.now},
+            )
+            pairs.append(pair)
+        return pairs
+
+    def test_repeated_pair_is_refused_in_either_direction_before_spending(self):
+        pairs = self.cycle_pairs()
+        ab, bc, ca, cd, db = pairs
+        before = [self.pairs.getPoolSnapshot(pair=pair) for pair in pairs]
+        for path in ([ab, bc, ca, ab], [ab, bc, cd, db, ab], [ab, bc, ca, str(ab)]):
+            args = dict(amountIn=100, src="currency", path=path, signer=self.trader)
+            with self.subTest(path=path, action="quote"):
+                with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_PATH"):
+                    self.dex.getAmountsOut(**args)
+            for swap in (
+                self.dex.swapExactTokensForTokens,
+                self.dex.swapExactTokensForTokensSupportingFeeOnTransferTokens,
+            ):
+                with self.subTest(path=path, action=swap):
+                    with self.assertRaisesRegex(AssertionError, "SNAKX: INVALID_PATH"):
+                        swap(
+                            **args,
+                            amountOutMin=1,
+                            to=self.trader,
+                            deadline=self.deadline,
+                            environment={"now": self.now},
+                        )
+                    self.assertEqual(self.currency.balance_of(address=self.trader), 5000)
+                    self.assertEqual(self.currency.approved[self.trader, "con_dex"], 5000)
+                    self.assertEqual([self.pairs.getPoolSnapshot(pair=p) for p in pairs], before)
+
+    def test_cycle_through_distinct_pairs_pays_the_quote(self):
+        path = self.cycle_pairs()[:3]
+        args = dict(amountIn=100, src="currency", path=path, signer=self.trader)
+        quoted = self.dex.getAmountsOut(**args)[-1]
+        self.assertAmountEqual(quoted, ContractingDecimal("76.33833"))
+        received = self.dex.swapExactTokensForTokens(
+            **args,
+            amountOutMin=quoted,
+            to=self.trader,
+            deadline=self.deadline,
+            environment={"now": self.now},
+        )
+        self.assertEqual(received, quoted)
+        self.assertEqual(self.currency.balance_of(address=self.trader), 4900 + quoted)
 
     def test_multi_hop_path_validation_and_execution(self):
         pair_ab, _, _ = self.create_pair(
